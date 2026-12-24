@@ -39,4 +39,16 @@ class ContractFoundationTest {
   var expired=ContractInstance.materialize(UUID.randomUUID(),a,d,map,300,1);assertTrue(j.accept(expired));assertTrue(j.expire(expired));assertTrue(j.scoreFor(expired.id()).isEmpty());assertEquals(2,j.allScores().size());
   var reopened=new ContractJournal();reopened.restore(j.allActive(),j.allCompleted(),j.allScores(),false);assertEquals(board,reopened.leaderboard("race",10));assertThrows(IllegalArgumentException.class,()->reopened.restore(j.allActive(),j.allCompleted(),List.of(),false));
  }
+ @Test void plannedDistanceStartsAtIssuerNotRewardAndSurvivesTargetBinding() {
+  var selectors=Map.of("issuer",new ContractDefinition.Selector(ContractDefinition.Selection.SOURCE,0,0,""),"destination",new ContractDefinition.Selector(ContractDefinition.Selection.NEIGHBOR_VILLAGE,0,1000,""),"reward",new ContractDefinition.Selector(ContractDefinition.Selection.NEARBY,0,1000,""));
+  var steps=List.of(new ContractDefinition.Step(ContractDefinition.Action.GIVE_PARCEL,"destination","",0,"",8,"Deliver"),new ContractDefinition.Step(ContractDefinition.Action.REWARD,"reward","",0,"",8,"Reward"));
+  var policy=new ContractScoring(100,100,0,0,0,0,0);var d=new ContractDefinition("custom:distinct_reward","Different reward","description",1,5,1,0,1000,0,selectors,steps,policy);
+  var origin=new ContractInstance.Target("minecraft:overworld",0,64,0,UUID.randomUUID(),0,0);var destination=new ContractInstance.Target("minecraft:overworld",100,64,0,null,0,0);var reward=new ContractInstance.Target("minecraft:overworld",900,64,0,null,0,0);
+  var i=ContractInstance.materialize(UUID.randomUUID(),UUID.randomUUID(),d,Map.of("issuer",origin,"destination",destination,"reward",reward),100,1);
+  assertEquals(100d,i.plannedDistance());assertEquals(200,policy.score(i,200));
+  var bound=i.bindCurrent(UUID.randomUUID(),105,64,0);assertEquals(100d,bound.plannedDistance());assertEquals(200,policy.score(bound,200));
+  String saved=ContractCatalog.GSON.toJson(bound);assertEquals(bound,ContractCatalog.GSON.fromJson(saved,ContractInstance.class));
+  // No plannedDistance field in pre-fix schema-2 records: retain old exact score rather than rescore history.
+  var oldJson=JsonParser.parseString(saved).getAsJsonObject();oldJson.remove("plannedDistance");var old=ContractCatalog.GSON.fromJson(oldJson,ContractInstance.class);assertNull(old.plannedDistance());assertEquals(895,policy.score(old,200));
+ }
 }

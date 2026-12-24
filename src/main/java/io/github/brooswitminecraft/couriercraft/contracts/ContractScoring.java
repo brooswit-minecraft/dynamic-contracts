@@ -18,6 +18,8 @@ public record ContractScoring(int base,int per100Blocks,int perItem,int perKill,
             if(step.action()==Action.RESOURCE_TURN_IN)cargo+=step.count();
             if(step.action()==Action.CHECKPOINT)checkpoints++;
         }
+        // Old saved completions lack a planned-distance snapshot; reproduce their original score exactly.
+        if(i.plannedDistance()!=null)distance=i.plannedDistance();
         long remaining=Math.max(0,Math.min(i.deadlineTick()-i.acceptedTick(),i.deadlineTick()-completedTick))/20;
         long score=base+(long)Math.floor(distance*per100Blocks/100.0)+cargo*perItem+(long)i.defeated().size()*perKill+checkpoints*perCheckpoint+(long)Math.max(0,i.acceptedRank()-1)*perRank+remaining*perSecondRemaining;
         return (int)Math.min(Integer.MAX_VALUE,score);

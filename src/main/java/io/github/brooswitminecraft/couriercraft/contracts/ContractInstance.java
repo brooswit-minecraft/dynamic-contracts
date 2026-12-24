@@ -7,8 +7,8 @@ import static io.github.brooswitminecraft.couriercraft.contracts.ContractDefinit
 /** Resolved immutable instance: datapack reloads, villager movement and daily rotations do not reroll an accepted route. */
 public record ContractInstance(UUID id, UUID player, String definition, String title,
         long acceptedTick, long deadlineTick, int reward, double difficulty,
-        List<ResolvedStep> steps, int cursor, List<UUID> spawned, Set<UUID> defeated,ContractScoring scoring,int acceptedRank) {
-    public ContractInstance(UUID id,UUID player,String definition,String title,long acceptedTick,long deadlineTick,int reward,double difficulty,List<ResolvedStep> steps,int cursor,List<UUID> spawned,Set<UUID> defeated){this(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor,spawned,defeated,ContractScoring.DEFAULT,1);}
+        List<ResolvedStep> steps, int cursor, List<UUID> spawned, Set<UUID> defeated,ContractScoring scoring,int acceptedRank,Double plannedDistance) {
+    public ContractInstance(UUID id,UUID player,String definition,String title,long acceptedTick,long deadlineTick,int reward,double difficulty,List<ResolvedStep> steps,int cursor,List<UUID> spawned,Set<UUID> defeated){this(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor,spawned,defeated,ContractScoring.DEFAULT,1,null);}
     public record Target(String dimension,int x,int y,int z,UUID participant,int regionX,int regionZ,String profession){
         public Target(String dimension,int x,int y,int z,UUID participant,int regionX,int regionZ){this(dimension,x,y,z,participant,regionX,regionZ,"");}
         public Target {Objects.requireNonNull(dimension);profession=profession==null?"":profession;}
@@ -22,36 +22,41 @@ public record ContractInstance(UUID id, UUID player, String definition, String t
     }
     public ContractInstance {
         Objects.requireNonNull(id);Objects.requireNonNull(player);Objects.requireNonNull(definition);Objects.requireNonNull(title);
-        steps=List.copyOf(steps);spawned=List.copyOf(spawned);defeated=Set.copyOf(defeated);scoring=scoring==null?ContractScoring.DEFAULT:scoring;acceptedRank=acceptedRank==0?1:acceptedRank;if(acceptedRank<1||acceptedRank>5)throw new IllegalArgumentException("Bad accepted rank");
+        steps=List.copyOf(steps);spawned=List.copyOf(spawned);defeated=Set.copyOf(defeated);scoring=scoring==null?ContractScoring.DEFAULT:scoring;acceptedRank=acceptedRank==0?1:acceptedRank;if(acceptedRank<1||acceptedRank>5)throw new IllegalArgumentException("Bad accepted rank");if(plannedDistance!=null&&(!Double.isFinite(plannedDistance)||plannedDistance<0))throw new IllegalArgumentException("Bad planned route distance");
         if(deadlineTick<=acceptedTick||steps.isEmpty()||cursor<0||cursor>steps.size()||reward<1||reward>4096||
                 !new HashSet<>(spawned).containsAll(defeated)) throw new IllegalArgumentException("Invalid resolved contract");
     }
     public boolean complete(){return cursor==steps.size();}
     public ResolvedStep current(){if(complete())throw new IllegalStateException("Completed");return steps.get(cursor);}
     public boolean expired(long now){return now>deadlineTick;}
-    public ContractInstance advance(){return complete()?this:new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,spawned,defeated,scoring,acceptedRank);}
+    public ContractInstance advance(){return complete()?this:new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,spawned,defeated,scoring,acceptedRank,plannedDistance);}
     /** Resolve a prospective village participant once when its real chunk and actors are loaded. */
     public ContractInstance bindCurrent(UUID participant,int x,int y,int z){
         var current=current();var t=current.target();
         if(t.participant()!=null)throw new IllegalStateException("Participant already bound");
         if(current.step().action()!=Action.TAKE_PARCEL&&current.step().action()!=Action.GIVE_PARCEL&&current.step().action()!=Action.RETURN_PROOF)throw new IllegalStateException("Not a participant step");
         var revised=new ArrayList<>(steps);revised.set(cursor,new ResolvedStep(current.step(),new Target(t.dimension(),x,y,z,participant,t.regionX(),t.regionZ(),t.profession())));
-        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,revised,cursor,spawned,defeated,scoring,acceptedRank);
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,revised,cursor,spawned,defeated,scoring,acceptedRank,plannedDistance);
     }
     public ContractInstance encounter(List<UUID> ids){
         if(current().step().action()!=Action.SPAWN_ENCOUNTER||!spawned.isEmpty()||ids.isEmpty()||new HashSet<>(ids).size()!=ids.size())
             throw new IllegalStateException("Encounter already materialized or wrong step");
-        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,ids,Set.of(),scoring,acceptedRank);
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,ids,Set.of(),scoring,acceptedRank,plannedDistance);
     }
     public ContractInstance defeat(UUID entity){
         if(!spawned.contains(entity)||defeated.contains(entity)||complete())return this;
         Set<UUID> next=new HashSet<>(defeated);next.add(entity);
-        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor,spawned,next,scoring,acceptedRank);
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor,spawned,next,scoring,acceptedRank,plannedDistance);
     }
     public boolean allDefeated(){return !spawned.isEmpty()&&defeated.size()==spawned.size();}
     public static ContractInstance materialize(UUID id,UUID player,ContractDefinition definition,Map<String,Target> targets,long now,int rank){
+        Target origin=definition.selectors().entrySet().stream().filter(e->e.getValue().kind()==ContractDefinition.Selection.SOURCE).sorted(Map.Entry.comparingByKey()).map(e->targets.get(e.getKey())).filter(Objects::nonNull).findFirst().orElse(null);
+        return materialize(id,player,definition,targets,now,rank,origin);
+    }
+    /** Production supplies the actual provider origin, including definitions without a SOURCE selector. */
+    public static ContractInstance materialize(UUID id,UUID player,ContractDefinition definition,Map<String,Target> targets,long now,int rank,Target origin){
         List<ResolvedStep> steps=new ArrayList<>();
-        double distance=0;Target prev=null;
+        double distance=0;Target prev=origin;
         for(var step:definition.steps()){
             Target target=Objects.requireNonNull(targets.get(step.target()),"Unresolved selector "+step.target());
             if(prev!=null&&step.action()!=Action.REWARD)distance+=Math.hypot((double)target.x()-prev.x(),(double)target.z()-prev.z());
@@ -62,6 +67,6 @@ public record ContractInstance(UUID id, UUID player, String definition, String t
             steps.add(new ResolvedStep(step,target));prev=target;
         }
         int reward=Math.clamp((int)Math.round((definition.baseReward()+distance*definition.rewardPerBlock())*(1+(rank-1)*.15)),1,4096);
-        return new ContractInstance(id,player,definition.id(),definition.title(),now,Math.addExact(now,definition.deadlineTicks()),reward,definition.difficulty(),steps,0,List.of(),Set.of(),definition.scoring(),rank);
+        return new ContractInstance(id,player,definition.id(),definition.title(),now,Math.addExact(now,definition.deadlineTicks()),reward,definition.difficulty(),steps,0,List.of(),Set.of(),definition.scoring(),rank,distance);
     }
 }

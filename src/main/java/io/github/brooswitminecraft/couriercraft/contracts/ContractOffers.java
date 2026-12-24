@@ -43,10 +43,8 @@ public final class ContractOffers {
                 if(target==null){valid=false;break;}chosen.put(e.getKey(),target);
             }
             if(!valid)continue;
-            ContractInstance plan=ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,chosen,now,rank);
-            double distance=0;BlockPos last=origin.pos();
-            for(var step:plan.steps()){if(step.step().action()==ContractDefinition.Action.REWARD)continue;var t=step.target();distance+=Math.hypot(t.x()-last.getX(),t.z()-last.getZ());last=new BlockPos(t.x(),t.y(),t.z());}
-            result.add(new Offer(plan,distance,d.description(),d.deadlineTicks()));
+            ContractInstance plan=ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,chosen,now,rank,point(level,origin.pos(),origin.id(),0,0));
+            result.add(new Offer(plan,plan.plannedDistance(),d.description(),d.deadlineTicks()));
         }
         return List.copyOf(result);
     }

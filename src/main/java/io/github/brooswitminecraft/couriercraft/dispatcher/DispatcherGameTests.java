@@ -286,6 +286,33 @@ public final class DispatcherGameTests {
         helper.assertFalse(j.accept(i),"completed instance accepted again");return j.scoreFor(i.id()).orElseThrow();
     }
 
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession",batch="longDefinitionLeaderboardWireRoundTrip")
+    public static void longDefinitionLeaderboardWireRoundTrip(GameTestHelper helper){
+        // Both IDs are valid distinct ResourceLocations and share a prefix longer than the old 240-char wire cap.
+        String prefix="custom:"+"long_segment/".repeat(25);String first=ResourceLocation.parse(prefix+"first").toString(),second=ResourceLocation.parse(prefix+"second").toString();
+        helper.assertTrue(first.length()>240&&second.length()>240&&!first.equals(second),"invalid long-ID witness");
+        var original=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:local_courier");
+        var storage=new io.github.brooswitminecraft.couriercraft.contracts.ContractStorage();var journal=storage.journal();
+        var a=java.util.UUID.randomUUID();var b=java.util.UUID.randomUUID();var pos=helper.absolutePos(new BlockPos(2,2,2));var target=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(helper.getLevel().dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),null,0,0);
+        var ids=java.util.List.of(first,second);var people=java.util.List.of(a,b);var boards=new java.util.ArrayList<io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.Board>();
+        for(int n=0;n<2;n++){
+            String id=ids.get(n);var def=new io.github.brooswitminecraft.couriercraft.contracts.ContractDefinition(id,"Identical title",original.description(),original.minRank(),original.maxRank(),original.baseReward(),original.rewardPerBlock(),original.deadlineTicks(),original.difficulty(),original.selectors(),original.steps(),original.scoring());
+            var run=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(java.util.UUID.randomUUID(),people.get(n),def,java.util.Map.of("source",target,"recipient",target),100,1);
+            helper.assertTrue(journal.accept(run),"could not accept valid long-ID contract");while(!run.complete()){var next=run.advance();helper.assertTrue(journal.replace(run,next,200+n,"Player"+(n+1)),"could not complete long-ID contract");run=next;}
+            var entries=journal.leaderboard(id,10).stream().map(e->new io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.Standing(e.playerName(),e.score(),e.elapsedTicks())).toList();
+            boards.add(new io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.Board(id,def.title(),def.scoring().rule(),entries));
+        }
+        var restored=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(storage.save(new net.minecraft.nbt.CompoundTag(),helper.getLevel().registryAccess()),helper.getLevel().registryAccess());
+        helper.assertTrue(restored.journal().leaderboard(first,10).getFirst().player().equals(a)&&restored.journal().leaderboard(second,10).getFirst().player().equals(b),"long persisted IDs collided or truncated");
+        var wire=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),helper.getLevel().registryAccess());
+        try{
+            io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.writeBoardViews(wire,boards);
+            var views=io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.readBoardViews(wire);
+            helper.assertTrue(views.equals(boards.stream().map(io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.Board::view).toList())&&!wire.isReadable(),"long ID menu wire roundtrip changed board order or content");
+            helper.assertTrue(views.get(0).standings().getFirst().player().equals("Player1")&&views.get(1).standings().getFirst().player().equals("Player2"),"same-title boards not distinct");
+        }finally{wire.release();}helper.succeed();
+    }
+
     /** MINECRAFT-323 AC4: a placed board's UUID survives its block entity being reloaded from NBT. */
     @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession")
     public static void dispatchBoardPersistsItsUuidAcrossReload(GameTestHelper helper) {

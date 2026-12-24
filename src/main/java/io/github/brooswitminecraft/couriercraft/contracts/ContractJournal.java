@@ -16,7 +16,7 @@ public final class ContractJournal {
     public boolean replace(ContractInstance expected,ContractInstance next){return replace(expected,next,next.deadlineTick(),next.player().toString());}
     public boolean replace(ContractInstance expected,ContractInstance next,long now,String name){
         if(!expected.id().equals(next.id())||!expected.player().equals(next.player())||!expected.steps().equals(next.steps())||
-                next.cursor()<expected.cursor()||next.cursor()>expected.cursor()+1||!expected.scoring().equals(next.scoring())||expected.acceptedRank()!=next.acceptedRank()||
+                next.cursor()<expected.cursor()||next.cursor()>expected.cursor()+1||!expected.scoring().equals(next.scoring())||expected.acceptedRank()!=next.acceptedRank()||!Objects.equals(expected.plannedDistance(),next.plannedDistance())||
                 (next.complete()&&(now<next.acceptedTick()||now>next.deadlineTick()||scores.containsKey(next.id())))||!active.replace(expected.player(),expected,next))return false;
         if(next.complete()){
             active.remove(next.player(),next);

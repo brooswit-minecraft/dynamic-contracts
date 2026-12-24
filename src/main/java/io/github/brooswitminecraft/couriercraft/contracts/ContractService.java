@@ -31,7 +31,7 @@ public final class ContractService {
         if(DeliveryContracts.hasActive(p))return false;
         var template=offer.plan();long now=p.server.overworld().getGameTime();
         var plan=new ContractInstance(template.id(),p.getUUID(),template.definition(),template.title(),now,now+offer.duration(),template.reward(),template.difficulty(),
-            template.steps(),0,List.of(),Set.of(),template.scoring(),template.acceptedRank());
+            template.steps(),0,List.of(),Set.of(),template.scoring(),template.acceptedRank(),template.plannedDistance());
         var storage=ContractStorage.of(p.server);
         if(!storage.journal().accept(plan))return false;
         storage.setDirty();p.sendSystemMessage(Component.literal("Accepted: "+plan.title()));hud(p,plan);return true;
