@@ -1,0 +1,48 @@
+{
+  "title": "Found a trading post",
+  "description": "Bring supplies to an unsettled location and establish a dispatch post.",
+  "min_rank": 2,
+  "base_reward": 14,
+  "difficulty": 0.5,
+  "deadline_ticks": 96000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "site": {
+      "kind": "potential_settlement",
+      "min_distance": 128,
+      "max_distance": 2048
+    }
+  },
+  "steps": [
+    {
+      "action": "reach",
+      "target": "site",
+      "description": "Travel to prospective settlement",
+      "radius": 16
+    },
+    {
+      "action": "resource_turn_in",
+      "target": "site",
+      "description": "Deliver oak logs for the new post",
+      "item": "minecraft:oak_log",
+      "count": 32,
+      "radius": 16
+    },
+    {
+      "action": "place_post",
+      "target": "site",
+      "description": "Establish the new dispatch post",
+      "radius": 16
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

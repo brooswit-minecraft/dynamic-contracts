@@ -1,0 +1,53 @@
+{
+  "title": "Elite bounty",
+  "description": "Defeat the dangerous marked target and return proof.",
+  "min_rank": 3,
+  "base_reward": 12,
+  "difficulty": 0.8,
+  "deadline_ticks": 24000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "site": {
+      "kind": "nearby",
+      "min_distance": 150,
+      "max_distance": 512
+    }
+  },
+  "steps": [
+    {
+      "action": "reach",
+      "target": "site",
+      "description": "Find the encounter site",
+      "radius": 16
+    },
+    {
+      "action": "spawn_encounter",
+      "target": "site",
+      "description": "Approach the encounter",
+      "entity": "minecraft:vindicator",
+      "count": 1,
+      "radius": 16
+    },
+    {
+      "action": "defeat_group",
+      "target": "site",
+      "description": "Defeat the marked target",
+      "radius": 16
+    },
+    {
+      "action": "return_proof",
+      "target": "source",
+      "description": "Return contract proof"
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

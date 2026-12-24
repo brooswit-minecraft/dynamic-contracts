@@ -26,6 +26,19 @@ public final class SettlementFounder {
     private SettlementFounder() {
     }
 
+    /** A supply expedition also recognizes existing player-built posts and occupied village POIs. */
+    public static boolean existingPostOrVillage(ServerLevel level,BlockPos target){
+        if(!level.hasChunkAt(target))return false;
+        return level.isVillage(target)||level.structureManager().getStructureWithPieceAt(target,StructureTags.VILLAGE).isValid()||
+            level.getPoiManager().find(h->h.value()==DispatcherPoiTypes.DISPATCH_BOARD.get(),level::hasChunkAt,target,32,net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).isPresent();
+    }
+    public static boolean onSupplyArrival(ServerPlayer player,DeliveryContract contract,DeliveryContractStorage storage){
+        if(!(player.level() instanceof ServerLevel level))return false;
+        BlockPos target=BlockPos.containing((double)contract.destinationStartX(),(double)contract.destinationStartY(),(double)contract.destinationStartZ());
+        if(existingPostOrVillage(level,target))return true;
+        return onArrival(player,contract,storage);
+    }
+
     /**
      * @return whether arrival can complete. An unloaded destination chunk, or a destination
      *         column with no usable surface, leaves the delivery active so a later sweep can

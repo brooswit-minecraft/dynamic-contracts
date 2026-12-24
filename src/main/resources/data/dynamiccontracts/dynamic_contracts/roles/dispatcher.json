@@ -1,0 +1,14 @@
+{
+  "profession": "dynamicvehicles:dispatcher",
+  "offers": [
+    "dynamiccontracts:bounty",
+    "dynamiccontracts:elite_bounty",
+    "dynamiccontracts:local_circuit",
+    "dynamiccontracts:local_courier",
+    "dynamiccontracts:neighbor_courier",
+    "dynamiccontracts:regional_courier",
+    "dynamiccontracts:regional_race",
+    "dynamiccontracts:supply_post"
+  ],
+  "title": "Dispatcher"
+}

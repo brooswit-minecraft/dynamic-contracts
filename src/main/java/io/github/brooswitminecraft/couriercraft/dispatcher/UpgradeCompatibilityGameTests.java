@@ -63,7 +63,7 @@ public final class UpgradeCompatibilityGameTests {
     @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession",
             batch = "preSplitSavedContractNbtLoadsThroughTheRelocatedStorage")
     public static void preSplitSavedContractNbtLoadsThroughTheRelocatedStorage(GameTestHelper helper) {
-        UUID playerId = UUID.randomUUID();
+        var player=GameTestMockPlayers.create(helper);UUID playerId = player.getUUID();
         UUID sourceVillagerId = UUID.randomUUID();
 
         // Exactly the field names/types and "Contracts" list shape dynamic-vehicles' own
@@ -89,9 +89,22 @@ public final class UpgradeCompatibilityGameTests {
         contracts.add(entry);
         CompoundTag legacyTag = new CompoundTag();
         legacyTag.put("Contracts", contracts);
-        legacyTag.put("FoundedSettlements", new ListTag());
+        ListTag founded=new ListTag();founded.add(net.minecraft.nbt.StringTag.valueOf("minecraft:overworld:3:-2"));legacyTag.put("FoundedSettlements",founded);
 
-        DeliveryContractStorage loaded = DeliveryContractStorage.load(legacyTag, helper.getLevel().registryAccess());
+        // Write an actual legacy-format compressed SavedData file into an isolated old-world directory,
+        // then clone that data folder before reading it through the normal game storage factory.
+        DeliveryContractStorage loaded;
+        try {
+            var old=java.nio.file.Files.createTempDirectory("legacy-contract-world-");var clone=java.nio.file.Files.createTempDirectory("cloned-contract-world-");
+            var root=new CompoundTag();root.put("data",legacyTag);root.putInt("DataVersion",net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+            var source=old.resolve("dynamicvehicles_contracts.dat");net.minecraft.nbt.NbtIo.writeCompressed(root,source);
+            java.nio.file.Files.copy(source,clone.resolve("dynamicvehicles_contracts.dat"));
+            var store=new net.minecraft.world.level.storage.DimensionDataStorage(clone.toFile(),net.minecraft.util.datafix.DataFixers.getDataFixer(),helper.getLevel().registryAccess());
+            loaded=store.computeIfAbsent(new net.minecraft.world.level.saveddata.SavedData.Factory<>(DeliveryContractStorage::new,DeliveryContractStorage::load,null),"dynamicvehicles_contracts");
+            java.nio.file.Files.delete(source);java.nio.file.Files.delete(old);java.nio.file.Files.delete(clone.resolve("dynamicvehicles_contracts.dat"));java.nio.file.Files.delete(clone);
+        }catch(java.io.IOException e){throw new IllegalStateException(e);}
+        helper.assertTrue(loaded.hasFoundedSettlement("minecraft:overworld:3:-2"),"legacy founded settlements marker disappeared");
+        helper.assertTrue(SettlementFoundationPlan.decide(false,loaded.hasFoundedSettlement("minecraft:overworld:3:-2"))!=SettlementFoundationPlan.Decision.FOUND,"legacy marker would duplicate founding");
 
         helper.assertTrue(loaded.book().snapshot().size() == 1, "the pre-split contract must survive the load");
         DeliveryContract contract = loaded.book().snapshot().get(0);
@@ -102,6 +115,13 @@ public final class UpgradeCompatibilityGameTests {
         helper.assertTrue(contract.destinationStartX() == 100 && contract.destinationStartY() == 64 && contract.destinationStartZ() == -200,
                 "destination start position must round-trip from the legacy NBT");
         helper.assertTrue(contract.deadlineTick() == 25000, "deadline tick must round-trip from the legacy NBT");
+        var result=loaded.book().evaluate(playerId,"minecraft:overworld",100,-200,()->2000L);
+        helper.assertTrue(result.outcome()==ContractBook.Outcome.COMPLETED,"legacy contract could not complete once");
+        helper.assertTrue(loaded.book().evaluate(playerId,"minecraft:overworld",100,-200,()->2000L).outcome()==ContractBook.Outcome.NO_ACTIVE_CONTRACT,"legacy contract could reward twice");
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.payLegacyOnce(player,contract,7),"legacy first payout failed");
+        helper.assertFalse(io.github.brooswitminecraft.couriercraft.contracts.ContractService.payLegacyOnce(player,contract,7),"legacy receipt allowed duplicate payout");
+        int amount=player.getInventory().items.stream().filter(q->q.is(net.minecraft.world.item.Items.EMERALD)).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+        helper.assertTrue(amount==7,"legacy receipt inventory payout differs");
 
         helper.succeed();
     }

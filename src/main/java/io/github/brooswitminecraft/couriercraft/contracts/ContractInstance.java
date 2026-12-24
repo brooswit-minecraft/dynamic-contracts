@@ -1,0 +1,66 @@
+package io.github.brooswitminecraft.couriercraft.contracts;
+
+import java.util.*;
+
+import static io.github.brooswitminecraft.couriercraft.contracts.ContractDefinition.Action;
+
+/** Resolved immutable instance: datapack reloads, villager movement and daily rotations do not reroll an accepted route. */
+public record ContractInstance(UUID id, UUID player, String definition, String title,
+        long acceptedTick, long deadlineTick, int reward, double difficulty,
+        List<ResolvedStep> steps, int cursor, List<UUID> spawned, Set<UUID> defeated) {
+    public record Target(String dimension,int x,int y,int z,UUID participant,int regionX,int regionZ,String profession){
+        public Target(String dimension,int x,int y,int z,UUID participant,int regionX,int regionZ){this(dimension,x,y,z,participant,regionX,regionZ,"");}
+        public Target {Objects.requireNonNull(dimension);profession=profession==null?"":profession;}
+        public boolean reached(String dimension,int x,int z,int radius){
+            long dx=(long)this.x-x,dz=(long)this.z-z;
+            return this.dimension.equals(dimension)&&Math.abs(dx)<=radius&&Math.abs(dz)<=radius&&dx*dx+dz*dz<=(long)radius*radius;
+        }
+    }
+    public record ResolvedStep(ContractDefinition.Step step, Target target){
+        public ResolvedStep {Objects.requireNonNull(step);Objects.requireNonNull(target);}
+    }
+    public ContractInstance {
+        Objects.requireNonNull(id);Objects.requireNonNull(player);Objects.requireNonNull(definition);Objects.requireNonNull(title);
+        steps=List.copyOf(steps);spawned=List.copyOf(spawned);defeated=Set.copyOf(defeated);
+        if(deadlineTick<=acceptedTick||steps.isEmpty()||cursor<0||cursor>steps.size()||reward<1||reward>4096||
+                !new HashSet<>(spawned).containsAll(defeated)) throw new IllegalArgumentException("Invalid resolved contract");
+    }
+    public boolean complete(){return cursor==steps.size();}
+    public ResolvedStep current(){if(complete())throw new IllegalStateException("Completed");return steps.get(cursor);}
+    public boolean expired(long now){return now>deadlineTick;}
+    public ContractInstance advance(){return complete()?this:new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,spawned,defeated);}
+    /** Resolve a prospective village participant once when its real chunk and actors are loaded. */
+    public ContractInstance bindCurrent(UUID participant,int x,int y,int z){
+        var current=current();var t=current.target();
+        if(t.participant()!=null)throw new IllegalStateException("Participant already bound");
+        if(current.step().action()!=Action.TAKE_PARCEL&&current.step().action()!=Action.GIVE_PARCEL&&current.step().action()!=Action.RETURN_PROOF)throw new IllegalStateException("Not a participant step");
+        var revised=new ArrayList<>(steps);revised.set(cursor,new ResolvedStep(current.step(),new Target(t.dimension(),x,y,z,participant,t.regionX(),t.regionZ(),t.profession())));
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,revised,cursor,spawned,defeated);
+    }
+    public ContractInstance encounter(List<UUID> ids){
+        if(current().step().action()!=Action.SPAWN_ENCOUNTER||!spawned.isEmpty()||ids.isEmpty()||new HashSet<>(ids).size()!=ids.size())
+            throw new IllegalStateException("Encounter already materialized or wrong step");
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor+1,ids,Set.of());
+    }
+    public ContractInstance defeat(UUID entity){
+        if(!spawned.contains(entity)||defeated.contains(entity)||complete())return this;
+        Set<UUID> next=new HashSet<>(defeated);next.add(entity);
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,steps,cursor,spawned,next);
+    }
+    public boolean allDefeated(){return !spawned.isEmpty()&&defeated.size()==spawned.size();}
+    public static ContractInstance materialize(UUID id,UUID player,ContractDefinition definition,Map<String,Target> targets,long now,int rank){
+        List<ResolvedStep> steps=new ArrayList<>();
+        double distance=0;Target prev=null;
+        for(var step:definition.steps()){
+            Target target=Objects.requireNonNull(targets.get(step.target()),"Unresolved selector "+step.target());
+            if(prev!=null&&step.action()!=Action.REWARD)distance+=Math.hypot((double)target.x()-prev.x(),(double)target.z()-prev.z());
+            int count=step.count();
+            if(step.action()==Action.RESOURCE_TURN_IN)count=Math.min(4096,count*rank);
+            if(step.action()==Action.SPAWN_ENCOUNTER&&count>1)count=Math.min(16,count+rank-1);
+            if(count!=step.count())step=new ContractDefinition.Step(step.action(),step.target(),step.item(),count,step.entity(),step.radius(),step.description());
+            steps.add(new ResolvedStep(step,target));prev=target;
+        }
+        int reward=Math.clamp((int)Math.round((definition.baseReward()+distance*definition.rewardPerBlock())*(1+(rank-1)*.15)),1,4096);
+        return new ContractInstance(id,player,definition.id(),definition.title(),now,Math.addExact(now,definition.deadlineTicks()),reward,definition.difficulty(),steps,0,List.of(),Set.of());
+    }
+}

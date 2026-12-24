@@ -24,7 +24,7 @@ public final class DeliveryContracts {
 
     /** AC2: used by {@link DispatcherInteractionHandler} to refuse opening a new offer screen at all while a contract is active. */
     public static boolean hasActive(ServerPlayer player) {
-        return DeliveryContractStorage.of(player.server).book().hasActive(player.getUUID());
+        return DeliveryContractStorage.of(player.server).book().hasActive(player.getUUID()) || io.github.brooswitminecraft.couriercraft.contracts.ContractService.hasActive(player);
     }
 
     /**
@@ -38,6 +38,7 @@ public final class DeliveryContracts {
      */
     public static void tryAccept(ServerPlayer player, UUID dispatcherId, DestinationOffer offer) {
         DeliveryContractStorage storage = DeliveryContractStorage.of(player.server);
+        if (io.github.brooswitminecraft.couriercraft.contracts.ContractService.hasActive(player)) { player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active")); return; }
         long now = player.server.overworld().getGameTime();
         PredictedVillage village = offer.village();
 
@@ -78,7 +79,7 @@ public final class DeliveryContracts {
                 DispatcherOfferConfig.DANGER_MAX.get()));
     }
 
-    static void clearHud(ServerPlayer player) {
+    public static void clearHud(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, DeliveryHudPayload.inactive());
     }
 }

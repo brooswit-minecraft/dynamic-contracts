@@ -1,0 +1,67 @@
+{
+  "title": "Long-distance race",
+  "description": "Visit the distant checkpoints and finish across the region.",
+  "min_rank": 3,
+  "base_reward": 16,
+  "difficulty": 0.7,
+  "deadline_ticks": 36000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "p1": {
+      "kind": "nearby",
+      "min_distance": 256,
+      "max_distance": 1400
+    },
+    "p2": {
+      "kind": "nearby",
+      "min_distance": 256,
+      "max_distance": 1400
+    },
+    "p3": {
+      "kind": "nearby",
+      "min_distance": 256,
+      "max_distance": 1400
+    },
+    "p4": {
+      "kind": "nearby",
+      "min_distance": 256,
+      "max_distance": 1400
+    }
+  },
+  "steps": [
+    {
+      "action": "checkpoint",
+      "target": "p1",
+      "description": "Checkpoint 1",
+      "radius": 12
+    },
+    {
+      "action": "checkpoint",
+      "target": "p2",
+      "description": "Checkpoint 2",
+      "radius": 12
+    },
+    {
+      "action": "checkpoint",
+      "target": "p3",
+      "description": "Checkpoint 3",
+      "radius": 12
+    },
+    {
+      "action": "checkpoint",
+      "target": "p4",
+      "description": "Checkpoint 4",
+      "radius": 12
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

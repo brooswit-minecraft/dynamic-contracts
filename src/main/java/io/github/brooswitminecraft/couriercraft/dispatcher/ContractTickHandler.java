@@ -44,6 +44,7 @@ public final class ContractTickHandler {
         DeliveryContractStorage storage = DeliveryContractStorage.of(server);
         long now = server.overworld().getGameTime();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
             BlockPos pos = player.blockPosition();
             String dimension = player.level().dimension().location().toString();
             ContractBook.Evaluation evaluation = storage.book().evaluate(player.getUUID(), dimension, pos.getX(), pos.getZ(), () -> now);
@@ -86,6 +87,7 @@ public final class ContractTickHandler {
         }
         DeliveryContractStorage storage = DeliveryContractStorage.of(player.server);
         storage.book().active(player.getUUID()).ifPresent(contract -> DeliveryContracts.sendHud(player, contract));
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.login(player);
     }
 
     private static boolean onCompleted(ServerPlayer player, DeliveryContract contract, DeliveryContractStorage storage) {
@@ -94,8 +96,8 @@ public final class ContractTickHandler {
         }
         storage.setDirty();
         int rewardCount = OfferGenerator.payoutAmount(contract.reward(), DispatcherOfferConfig.REWARD_PAYOUT_FLOOR.get());
-        player.getInventory().placeItemBackInInventory(new ItemStack(Items.EMERALD, rewardCount));
-        player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.completed", rewardCount));
+        if(io.github.brooswitminecraft.couriercraft.contracts.ContractService.payLegacyOnce(player,contract,rewardCount))
+            player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.completed", rewardCount));
         DeliveryContracts.clearHud(player);
         return true;
     }

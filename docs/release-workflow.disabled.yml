@@ -1,3 +1,4 @@
+# Disabled inherited Courier Craft publisher. Not in .github/workflows. Review new repository identity, beta gating, exact tested SHA and storefront workflow before enabling.
 name: Release
 
 # On every push to main, release if changelog.d gained a fragment since the
@@ -15,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: courier-craft-release
+  group: dynamic-contracts-release
   cancel-in-progress: false
 
 jobs:
@@ -72,5 +73,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" "build/libs/couriercraft-$VERSION.jar" \
-            --target "$GITHUB_SHA" --title "courier-craft $VERSION" --notes-file release-notes.md
+          gh release create "v$VERSION" "build/libs/dynamiccontracts-$VERSION.jar" \
+            --target "$GITHUB_SHA" --title "dynamic-contracts $VERSION" --notes-file release-notes.md

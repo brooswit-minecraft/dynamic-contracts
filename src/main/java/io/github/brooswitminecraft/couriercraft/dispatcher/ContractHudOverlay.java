@@ -25,7 +25,7 @@ public final class ContractHudOverlay implements LayeredDraw.Layer {
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
         DeliveryHudPayload hud = ClientContractHud.current();
-        if (!LegacyHudVisibility.shouldRender(DispatcherClientConfig.SHOW_LEGACY_CONTRACT_HUD.get(), hud.active())) {
+        if (!hud.active() || (hud.objective().isEmpty() && !LegacyHudVisibility.shouldRender(DispatcherClientConfig.SHOW_LEGACY_CONTRACT_HUD.get(), hud.active()))) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -34,6 +34,8 @@ public final class ContractHudOverlay implements LayeredDraw.Layer {
             return;
         }
 
+        if (!hud.objective().isEmpty()) graphics.drawString(minecraft.font,hud.objective(),8,40,0xFFFFFF);
+        if (!hud.destinationDimension().equals(minecraft.level.dimension().location().toString())) {graphics.drawString(minecraft.font,"Go to "+hud.destinationDimension(),8,8,0xFFFFFF);return;}
         double dx = hud.destinationX() - player.getX();
         double dz = hud.destinationZ() - player.getZ();
         double distanceBlocks = Math.sqrt(dx * dx + dz * dz);

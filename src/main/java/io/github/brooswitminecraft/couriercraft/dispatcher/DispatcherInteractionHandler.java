@@ -28,41 +28,24 @@ public final class DispatcherInteractionHandler {
 
     @SubscribeEvent
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        var click = ProfessionInteraction.match(event, DispatcherProfession.DISPATCHER).orElse(null);
-        if (click == null) {
-            return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getTarget() instanceof Villager villager)
+                || !(villager.level() instanceof ServerLevel serverLevel) || event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND) return;
+        if (io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,villager.getUUID(),villager.blockPosition())){
+            ProfessionInteraction.consume(event);return;
         }
-        ServerPlayer player = click.player();
-        ServerLevel serverLevel = click.level();
-        Villager villager = click.villager();
-
-        // MINECRAFT-110 AC2: refuse with player-visible feedback before even generating offers -
-        // one contract at a time is enforced server-side, not only by hiding the accept button.
-        if (DeliveryContracts.hasActive(player)) {
-            player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
-            ProfessionInteraction.consume(event);
-            return;
+        var role=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.role(villager,serverLevel).orElse(null);
+        if(role==null)return;
+        boolean dispatcher=villager.getVillagerData().getProfession()==DispatcherProfession.DISPATCHER.get();
+        // Real vanilla trade screens remain normal right-click. Sneak-click opens Contracts; dispatcher has no vanilla trades.
+        if(!dispatcher&&!player.isShiftKeyDown()){player.displayClientMessage(Component.literal("Sneak-right-click for "+role.title()+" contracts"),true);return;}
+        if(DeliveryContracts.hasActive(player)){
+            player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));ProfessionInteraction.consume(event);return;
         }
-
-        List<DestinationOffer> offers = DispatcherOfferService.generateOffers(
-                serverLevel, villager.blockPosition(), villager.getUUID(), serverLevel.getGameTime(),
-                villager.getVillagerData().getLevel(), DispatcherOfferConfig.toOfferConfig());
-
-        double dangerMin = DispatcherOfferConfig.DANGER_MIN.get();
-        double dangerMax = DispatcherOfferConfig.DANGER_MAX.get();
-        List<DispatcherOfferRow> rows = DispatcherOfferMenu.toRows(offers);
-
-        DispatcherMenuAnchor anchor = openingPlayer -> {
-            boolean sameLevel = villager.level() == openingPlayer.level();
-            boolean hasProfession = villager.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get();
-            double distanceSquared = sameLevel ? villager.distanceToSqr(openingPlayer) : Double.MAX_VALUE;
-            return DispatcherMenuValidity.isValid(villager.isAlive(), hasProfession, sameLevel, distanceSquared);
-        };
-
-        player.openMenu(
-                new DispatcherOfferMenuProvider(offers, villager.getDisplayName(), dangerMin, dangerMax, villager.getUUID(), anchor),
-                buf -> DispatcherOfferMenu.writeExtraData(buf, dangerMin, dangerMax, rows));
-
+        var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Origin(villager.getUUID(),villager.blockPosition(),role.profession());
+        var offers=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(player,serverLevel,origin,role);
+        DispatcherMenuAnchor anchor=openingPlayer->villager.isAlive()&&villager.level()==openingPlayer.level()&&villager.distanceToSqr(openingPlayer)<=64
+                &&io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.role(villager,serverLevel).map(r->r.id().equals(role.id())).orElse(false);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(player,offers,anchor,role.title());
         ProfessionInteraction.consume(event);
     }
 }

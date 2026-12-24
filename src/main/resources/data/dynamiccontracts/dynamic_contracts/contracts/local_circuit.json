@@ -1,0 +1,62 @@
+{
+  "title": "Local circuit",
+  "description": "Visit the marked checkpoints and return to the origin.",
+  "min_rank": 1,
+  "base_reward": 3,
+  "difficulty": 0.2,
+  "deadline_ticks": 4800,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "p1": {
+      "kind": "nearby",
+      "min_distance": 32,
+      "max_distance": 96
+    },
+    "p2": {
+      "kind": "nearby",
+      "min_distance": 32,
+      "max_distance": 96
+    },
+    "p3": {
+      "kind": "nearby",
+      "min_distance": 32,
+      "max_distance": 96
+    }
+  },
+  "steps": [
+    {
+      "action": "checkpoint",
+      "target": "p1",
+      "description": "Checkpoint 1",
+      "radius": 8
+    },
+    {
+      "action": "checkpoint",
+      "target": "p2",
+      "description": "Checkpoint 2",
+      "radius": 8
+    },
+    {
+      "action": "checkpoint",
+      "target": "p3",
+      "description": "Checkpoint 3",
+      "radius": 8
+    },
+    {
+      "action": "checkpoint",
+      "target": "source",
+      "description": "Return to the starting point",
+      "radius": 8
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

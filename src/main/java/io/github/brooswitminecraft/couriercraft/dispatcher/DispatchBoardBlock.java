@@ -59,31 +59,18 @@ public final class DispatchBoardBlock extends Block implements EntityBlock {
             return InteractionResult.PASS;
         }
 
-        // MINECRAFT-110 AC2, mirrored from DispatcherInteractionHandler: one contract at a time.
+        UUID boardId=boardEntity.getOrCreateBoardId();
+        if(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(serverPlayer,boardId,pos))return InteractionResult.CONSUME;
         if (DeliveryContracts.hasActive(serverPlayer)) {
             serverPlayer.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
             return InteractionResult.CONSUME;
         }
-
-        UUID boardId = boardEntity.getOrCreateBoardId();
-        List<DestinationOffer> offers = DispatcherOfferService.generateOffers(
-                serverLevel, pos, boardId, serverLevel.getGameTime(), FIXED_LEVEL, DispatcherOfferConfig.toOfferConfig());
-
-        double dangerMin = DispatcherOfferConfig.DANGER_MIN.get();
-        double dangerMax = DispatcherOfferConfig.DANGER_MAX.get();
-        List<DispatcherOfferRow> rows = DispatcherOfferMenu.toRows(offers);
-
-        DispatcherMenuAnchor anchor = openingPlayer -> {
-            boolean sameLevel = openingPlayer.level() == serverLevel;
-            boolean boardPresent = sameLevel && serverLevel.getBlockState(pos).is(DispatcherBlocks.DISPATCH_BOARD.get());
-            double distanceSquared = sameLevel ? openingPlayer.distanceToSqr(Vec3.atCenterOf(pos)) : Double.MAX_VALUE;
-            return DispatcherMenuValidity.isValid(boardPresent, true, sameLevel, distanceSquared);
-        };
-
-        serverPlayer.openMenu(
-                new DispatcherOfferMenuProvider(
-                        offers, getName(), dangerMin, dangerMax, boardId, anchor),
-                buf -> DispatcherOfferMenu.writeExtraData(buf, dangerMin, dangerMax, rows));
+        var role=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().roles().get("dynamiccontracts:dispatcher");
+        if(role==null)return InteractionResult.CONSUME;
+        var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Origin(boardId,pos,role.profession());
+        var offers=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(serverPlayer,serverLevel,origin,role);
+        DispatcherMenuAnchor anchor=openingPlayer->openingPlayer.level()==serverLevel&&serverLevel.getBlockEntity(pos)==boardEntity&&openingPlayer.distanceToSqr(Vec3.atCenterOf(pos))<=64;
+        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(serverPlayer,offers,anchor);
 
         return InteractionResult.CONSUME;
     }

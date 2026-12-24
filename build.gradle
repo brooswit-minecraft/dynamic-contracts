@@ -21,36 +21,7 @@ sourceSets.main.resources {
     exclude("src/generated/**/.cache")
 }
 
-repositories {
-    // dynamic-vehicles is not on a maven repository; fetched from its GitHub release, pinned by
-    // version and verified by sha512, same pattern dynamic-vehicles itself uses for
-    // dynamic-terrain. compileOnly ONLY below (never runtimeOnly): this is strictly an optional
-    // dependency (neoforge.mods.toml), resolved at compile time only so ContractWaypointOverlay's
-    // ModList-guarded integration code can reference its classes. Putting it on the runtime
-    // classpath too would make NeoForge try to load it as an actual mod -- which (confirmed by
-    // CI) fails outright here, since dynamic-vehicles itself requires a licensed physics
-    // companion and a separate terrain mod that aren't present in this build.
-    mavenCentral()
-}
-
-def dynamicVehiclesJar = layout.buildDirectory.file("dynamicvehicles/dynamicvehicles-${project.dynamicvehicles_version}.jar")
-def dynamicVehiclesVersion = project.dynamicvehicles_version
-def dynamicVehiclesSha512 = project.dynamicvehicles_sha512
-tasks.register("downloadDynamicVehicles") {
-    outputs.file(dynamicVehiclesJar)
-    doLast {
-        def target = dynamicVehiclesJar.get().asFile
-        target.parentFile.mkdirs()
-        def url = "https://github.com/brooswit-minecraft/legacy-dynamic-vehicles/releases/download/v${dynamicVehiclesVersion}/dynamicvehicles-${dynamicVehiclesVersion}.jar"
-        new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
-        def digest = java.security.MessageDigest.getInstance("SHA-512")
-        def actual = digest.digest(target.bytes).encodeHex().toString()
-        if (actual != dynamicVehiclesSha512) {
-            target.delete()
-            throw new GradleException("dynamic-vehicles ${dynamicVehiclesVersion} sha512 mismatch: ${actual}")
-        }
-    }
-}
+repositories { mavenCentral() }
 
 base {
     archivesName = mod_id
@@ -120,16 +91,7 @@ neoForge {
 }
 
 dependencies {
-    compileOnly files(dynamicVehiclesJar).builtBy(tasks.named("downloadDynamicVehicles"))
-    // test-only, plain JUnit classpath: unlike the main runtime classpath, the `test` task never
-    // goes through NeoForge's mod loader at all (it's just raw JVM classes), so this carries none
-    // of the "NeoForge tries to load it as a mod and needs its own Sable/dynamic-terrain
-    // dependencies" risk the earlier required-dependency attempt hit. Lets
-    // ContractWaypointOverlayCoinstalledTest call the real DynamicVehiclesBridge against Dynamic
-    // Vehicles' REAL hud.MissionWaypointLayout and prove the optional integration actually shares
-    // its state with Pathfinder, not just assert it in a comment (MINECRAFT-493 review comment
-    // 52327/52330).
-    testImplementation files(dynamicVehiclesJar).builtBy(tasks.named("downloadDynamicVehicles"))
+    testImplementation "com.google.code.gson:gson:2.10.1"
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"

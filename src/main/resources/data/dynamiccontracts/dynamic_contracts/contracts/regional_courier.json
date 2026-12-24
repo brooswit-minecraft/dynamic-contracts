@@ -1,0 +1,57 @@
+{
+  "title": "Regional delivery",
+  "description": "Collect a parcel in one village and deliver it in another.",
+  "min_rank": 3,
+  "base_reward": 12,
+  "difficulty": 0.6,
+  "deadline_ticks": 192000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "pickup": {
+      "kind": "neighbor_village",
+      "min_distance": 128,
+      "max_distance": 2048
+    },
+    "recipient": {
+      "kind": "other_village",
+      "min_distance": 512,
+      "max_distance": 5000
+    }
+  },
+  "steps": [
+    {
+      "action": "reach",
+      "target": "pickup",
+      "description": "Travel to pickup village",
+      "radius": 48
+    },
+    {
+      "action": "take_parcel",
+      "target": "pickup",
+      "description": "Collect parcel locally",
+      "radius": 64
+    },
+    {
+      "action": "reach",
+      "target": "recipient",
+      "description": "Travel to destination village",
+      "radius": 48
+    },
+    {
+      "action": "give_parcel",
+      "target": "recipient",
+      "description": "Deliver parcel locally",
+      "radius": 64
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

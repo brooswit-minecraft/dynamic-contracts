@@ -76,7 +76,7 @@ public final class DispatcherGameTests {
         DispatcherInteractionHandler.onEntityInteract(event);
 
         helper.assertTrue(event.isCanceled(), "right-clicking a dispatcher should intercept vanilla's own villager interaction");
-        helper.assertTrue(player.containerMenu instanceof DispatcherOfferMenu, "right-clicking a dispatcher should open the offers menu");
+        helper.assertTrue(player.containerMenu instanceof io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu, "right-clicking a dispatcher should open the offers menu");
         helper.succeed();
     }
 
@@ -102,8 +102,153 @@ public final class DispatcherGameTests {
                 .useWithoutItem(boardState, helper.getLevel(), absoluteBoardPos, player, hit);
 
         helper.assertTrue(result == InteractionResult.CONSUME, "right-clicking the board should consume the interaction");
-        helper.assertTrue(player.containerMenu instanceof DispatcherOfferMenu, "right-clicking the board should open the offers menu");
+        helper.assertTrue(player.containerMenu instanceof io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu, "right-clicking the board should open the offers menu");
         helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession")
+    public static void genericParcelPersistsAndPaysOnce(GameTestHelper helper) {
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);
+        BlockPos pos=helper.absolutePos(new BlockPos(2,2,2));player.moveTo(pos.getCenter());
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var defs=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts();
+        helper.assertTrue(defs.size()==8,"all eight bundled definitions must be loaded");
+        var d=defs.get("dynamiccontracts:local_courier");UUID issuer=UUID.randomUUID(),recipient=UUID.randomUUID();
+        var source=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),issuer,0,0);
+        var dest=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),recipient,0,0);
+        long now=level.getServer().overworld().getGameTime();var inst=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,java.util.Map.of("source",source,"recipient",dest),now,1);
+        var offer=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(inst,0,d.description(),d.deadlineTicks());
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,offer),"accept rejected");
+        helper.assertFalse(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,recipient,pos),"wrong participant accepted");
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,issuer,pos),"pickup rejected");
+        helper.assertFalse(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,issuer,pos),"duplicate pickup accepted");
+        var storage=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());
+        var reopened=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(storage.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
+        helper.assertTrue(reopened.journal().active(player.getUUID()).equals(storage.journal().active(player.getUUID())),"active parcel state did not survive save");
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,recipient,pos),"delivery rejected");
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.rewards(player,storage);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.rewards(player,storage);
+        int count=player.getInventory().items.stream().filter(x->x.is(net.minecraft.world.item.Items.EMERALD)).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum();
+        helper.assertTrue(count==inst.reward(),"reward not exactly once: "+count);
+        helper.assertTrue(storage.journal().completed(player.getUUID()).size()==1,"completion not exactly once");helper.succeed();
+    }
+
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession",timeoutTicks=200)
+    public static void regionalCourierBindsActualVillageRecipient(GameTestHelper helper){
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);var pos=helper.absolutePos(new BlockPos(2,2,2));player.moveTo(pos.getCenter());
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var right=helper.spawn(EntityType.VILLAGER,new BlockPos(2,2,3));right.setVillagerData(right.getVillagerData().setProfession(VillagerProfession.LIBRARIAN));
+        var wrong=helper.spawn(EntityType.VILLAGER,new BlockPos(3,2,3));wrong.setVillagerData(wrong.getVillagerData().setProfession(VillagerProfession.FARMER));
+        var work=helper.absolutePos(new BlockPos(1,2,2));helper.setBlock(new BlockPos(1,2,2),net.minecraft.world.level.block.Blocks.LECTERN);
+        // Real occupied village POI, not a fake resolver. The physical lectern exists in the fixture.
+        var type=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.POINT_OF_INTEREST_TYPE).getHolderOrThrow(net.minecraft.world.entity.ai.village.poi.PoiTypes.LIBRARIAN);
+        if(level.getPoiManager().getType(work).isEmpty())level.getPoiManager().add(work,type);
+        level.getPoiManager().take(h->h.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.LIBRARIAN),(h,q)->q.equals(work),work,2);
+        var d=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:neighbor_courier");
+        UUID issuer=UUID.randomUUID();var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),issuer,0,0);
+        var destination=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),null,1,1,"minecraft:librarian");
+        long now=level.getServer().overworld().getGameTime();var i=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,java.util.Map.of("source",origin,"recipient",destination),now,2);
+        var offer=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(i,0,d.description(),d.deadlineTicks());
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,offer),"accept");
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,issuer,pos),"pickup");
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        helper.assertFalse(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,wrong.getUUID(),wrong.blockPosition()),"unbound recipient accepted");
+        helper.succeedWhen(()->{
+            helper.assertTrue(level.isVillage(work),"occupied lectern must establish village");
+            io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+            var store=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());var bound=store.journal().active(player.getUUID()).orElseThrow();
+            helper.assertTrue(right.getUUID().equals(bound.current().target().participant()),"correct profession not bound");
+            var loaded=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(store.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
+            helper.assertTrue(loaded.journal().active(player.getUUID()).orElseThrow().equals(bound),"bound participant lost on save");
+            helper.assertFalse(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,wrong.getUUID(),wrong.blockPosition()),"wrong villager accepted");
+            helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,right.getUUID(),right.blockPosition()),"bound villager refused");
+            io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+            helper.assertTrue(store.journal().completed(player.getUUID()).size()==1,"regional reward not completed");
+        });
+    }
+
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession")
+    public static void raceRequiresSequentialCheckpoints(GameTestHelper helper){
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);var pos=helper.absolutePos(new BlockPos(2,2,2));player.moveTo(pos.getCenter());
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var d=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:local_circuit");
+        java.util.Map<String,io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target> targets=new java.util.HashMap<>();
+        for(int n=0;n<4;n++){String key=n==0?"source":"p"+n;targets.put(key,new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX()+n*24,pos.getY(),pos.getZ(),null,0,0));}
+        long now=level.getServer().overworld().getGameTime();var i=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,targets,now,1);
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(i,0,d.description(),d.deadlineTicks())),"accept");
+        var storage=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());
+        player.moveTo(pos.offset(72,0,0).getCenter());io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        helper.assertTrue(storage.journal().active(player.getUUID()).orElseThrow().cursor()==0,"out-of-order checkpoint advanced");
+        for(int n:new int[]{1,2,3,0}){player.moveTo(pos.offset(n*24,0,0).getCenter());io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);}
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);helper.assertTrue(storage.journal().completed(player.getUUID()).size()==1,"race not completed");helper.succeed();
+    }
+
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession")
+    public static void suppliesConsumeScaledCargoAndFoundOnlyOnePost(GameTestHelper helper){
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);var pos=helper.absolutePos(new BlockPos(2,2,2)).offset(128,0,128);level.getChunk(pos);player.moveTo(pos.getCenter());
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var d=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:supply_post");
+        var t=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),null,pos.getX(),pos.getZ());long now=level.getServer().overworld().getGameTime();
+        var i=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,java.util.Map.of("source",t,"site",t),now,2);
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(i,0,d.description(),d.deadlineTicks())),"accept");
+        var storage=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);helper.assertTrue(storage.journal().active(player.getUUID()).orElseThrow().cursor()==1,"accepted missing cargo");
+        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG,64));io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        helper.assertTrue(storage.journal().active(player.getUUID()).orElseThrow().cursor()==2,"scaled 64 logs refused");
+        io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        helper.assertTrue(storage.journal().completed(player.getUUID()).size()==1,"post contract did not complete");
+        int y=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,pos.getX(),pos.getZ());
+        helper.assertTrue(level.getBlockState(new BlockPos(pos.getX(),y-1,pos.getZ())).is(DispatcherBlocks.DISPATCH_BOARD.get()),"post board absent");
+        helper.assertTrue(DeliveryContractStorage.of(level.getServer()).hasFoundedSettlement(t.dimension()+":"+t.regionX()+":"+t.regionZ()),"post dedup not recorded");
+        helper.assertTrue(SettlementFounder.existingPostOrVillage(level,pos),"existing post is not recognized");helper.succeed();
+    }
+
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession",timeoutTicks=200)
+    public static void bountyGroupDropsOneProofAndPaysOnce(GameTestHelper helper){
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);var pos=helper.absolutePos(new BlockPos(2,2,2));player.moveTo(pos.getCenter());
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var d=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:bounty");UUID issuer=UUID.randomUUID();
+        var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),issuer,0,0);
+        var encounter=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),null,0,0);long now=level.getServer().overworld().getGameTime();
+        var i=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,java.util.Map.of("source",origin,"site",encounter),now,1);
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(i,0,d.description(),d.deadlineTicks())),"accept");
+        var storage=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        helper.succeedWhen(()->{
+            var active=storage.journal().active(player.getUUID()).orElseThrow();
+            if(active.cursor()==1){io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);active=storage.journal().active(player.getUUID()).orElseThrow();}
+            helper.assertTrue(active.spawned().size()==3,"marked group not spawned");
+            var reloaded=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(storage.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
+            helper.assertTrue(reloaded.journal().active(player.getUUID()).orElseThrow().spawned().equals(active.spawned()),"spawn IDs not persisted");
+            for(UUID id:active.spawned()){var entity=level.getEntity(id);if(entity instanceof net.minecraft.world.entity.LivingEntity living&&living.isAlive())living.hurt(level.damageSources().playerAttack(player),1000f);}
+            helper.assertTrue(storage.journal().active(player.getUUID()).orElseThrow().allDefeated(),"actual combat deaths not counted");
+            var drops=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new net.minecraft.world.phys.AABB(pos).inflate(24),e->e.getItem().is(net.minecraft.world.item.Items.NAME_TAG)&&e.getItem().getHoverName().getString().equals("Contract Proof"));
+            helper.assertTrue(drops.size()==1,"expected one proof, got "+drops.size());
+            var proof=drops.getFirst();proof.setNoPickUpDelay();proof.playerTouch(player);
+            io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+            helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,issuer,pos),"proof return refused");
+            io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);io.github.brooswitminecraft.couriercraft.contracts.ContractService.rewards(player,storage);
+            helper.assertTrue(storage.journal().completed(player.getUUID()).size()==1,"bounty not complete");
+        });
+    }
+
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession")
+    public static void dataDefinedArchivistKeepsVanillaTradeSeparate(GameTestHelper helper){
+        var level=helper.getLevel();var player=GameTestMockPlayers.create(helper);var librarian=helper.spawn(EntityType.VILLAGER,new BlockPos(2,2,2));
+        librarian.setVillagerData(librarian.getVillagerData().setProfession(VillagerProfession.LIBRARIAN));
+        player.moveTo(helper.absolutePos(new BlockPos(2,2,3)).getCenter());
+        helper.setBlock(new BlockPos(1,2,2),net.minecraft.world.level.block.Blocks.LECTERN);var work=helper.absolutePos(new BlockPos(1,2,2));
+        librarian.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.JOB_SITE,net.minecraft.core.GlobalPos.of(level.dimension(),work));
+        var role=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.role(librarian,level).orElseThrow();
+        helper.assertTrue(role.id().equals("dynamiccontracts:archivist")&&role.title().equals("Archivist"),"data-only role not resolved");
+        var saved=new net.minecraft.nbt.CompoundTag();librarian.saveWithoutId(saved);
+        var clone=EntityType.VILLAGER.create(level);if(clone==null){helper.fail("could not create reloaded villager");return;}clone.load(saved);
+        helper.assertTrue(clone.getPersistentData().getString("DynamicContractsRole").equals(role.id()),"role identity not saved");
+        var normal=new PlayerInteractEvent.EntityInteract(player,InteractionHand.MAIN_HAND,librarian);DispatcherInteractionHandler.onEntityInteract(normal);
+        helper.assertFalse(normal.isCanceled(),"normal right click intercepted vanilla trade");
+        ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("neoforge","advanced_open_screen"));
+        player.setShiftKeyDown(true);var sneak=new PlayerInteractEvent.EntityInteract(player,InteractionHand.MAIN_HAND,librarian);DispatcherInteractionHandler.onEntityInteract(sneak);
+        helper.assertTrue(sneak.isCanceled()&&player.containerMenu instanceof io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu,"sneak-right click not contracts");helper.succeed();
     }
 
     /** MINECRAFT-323 AC4: a placed board's UUID survives its block entity being reloaded from NBT. */

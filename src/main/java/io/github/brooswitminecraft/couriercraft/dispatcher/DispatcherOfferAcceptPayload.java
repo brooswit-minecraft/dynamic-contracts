@@ -31,8 +31,9 @@ public record DispatcherOfferAcceptPayload(int offerIndex) implements CustomPack
 
     public static void handle(DispatcherOfferAcceptPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof DispatcherOfferMenu menu) {
-                menu.acceptOffer(player, payload.offerIndex());
+            if (context.player() instanceof ServerPlayer player) {
+                if(player.containerMenu instanceof DispatcherOfferMenu menu)menu.acceptOffer(player,payload.offerIndex());
+                else if(player.containerMenu instanceof io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu menu)menu.acceptOffer(player,payload.offerIndex());
             }
         });
     }

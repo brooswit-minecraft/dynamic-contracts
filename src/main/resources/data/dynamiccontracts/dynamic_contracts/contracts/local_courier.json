@@ -1,0 +1,38 @@
+{
+  "title": "Local delivery",
+  "description": "Collect a parcel and deliver it to a nearby villager.",
+  "min_rank": 1,
+  "base_reward": 2,
+  "difficulty": 0.1,
+  "deadline_ticks": 24000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "recipient": {
+      "kind": "local_villager",
+      "min_distance": 3,
+      "max_distance": 64
+    }
+  },
+  "steps": [
+    {
+      "action": "take_parcel",
+      "target": "source",
+      "description": "Collect sealed parcel"
+    },
+    {
+      "action": "give_parcel",
+      "target": "recipient",
+      "description": "Deliver parcel to marked villager"
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

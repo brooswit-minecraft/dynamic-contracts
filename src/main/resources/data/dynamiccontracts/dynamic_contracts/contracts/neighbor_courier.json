@@ -1,0 +1,45 @@
+{
+  "title": "Neighbor delivery",
+  "description": "Carry a parcel to a neighboring village.",
+  "min_rank": 2,
+  "base_reward": 6,
+  "difficulty": 0.3,
+  "deadline_ticks": 96000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "recipient": {
+      "kind": "neighbor_village",
+      "min_distance": 128,
+      "max_distance": 2048
+    }
+  },
+  "steps": [
+    {
+      "action": "take_parcel",
+      "target": "source",
+      "description": "Collect sealed parcel"
+    },
+    {
+      "action": "reach",
+      "target": "recipient",
+      "description": "Travel to the village location",
+      "radius": 48
+    },
+    {
+      "action": "give_parcel",
+      "target": "recipient",
+      "description": "Deliver parcel to a local villager",
+      "radius": 64
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}

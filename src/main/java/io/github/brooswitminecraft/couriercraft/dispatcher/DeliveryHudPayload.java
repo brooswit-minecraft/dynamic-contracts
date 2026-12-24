@@ -34,8 +34,11 @@ public record DeliveryHudPayload(
         long deadlineTick,
         double danger,
         double dangerMin,
-        double dangerMax
+        double dangerMax,
+        String objective
 ) implements CustomPacketPayload {
+
+    public DeliveryHudPayload(boolean active,String dimension,double x,double y,double z,long deadline,double danger,double min,double max){this(active,dimension,x,y,z,deadline,danger,min,max,"");}
 
     public static final CustomPacketPayload.Type<DeliveryHudPayload> TYPE =
             new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(CourierCraftMod.LEGACY_REGISTRY_NAMESPACE, "delivery_hud"));
@@ -51,10 +54,11 @@ public record DeliveryHudPayload(
                 buf.writeDouble(payload.danger());
                 buf.writeDouble(payload.dangerMin());
                 buf.writeDouble(payload.dangerMax());
+                buf.writeUtf(payload.objective(), 240);
             },
             buf -> new DeliveryHudPayload(
                     buf.readBoolean(), buf.readUtf(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                    buf.readVarLong(), buf.readDouble(), buf.readDouble(), buf.readDouble()));
+                    buf.readVarLong(), buf.readDouble(), buf.readDouble(), buf.readDouble(),buf.readUtf(240)));
 
     /** The HUD-cleared payload sent on complete/expire. */
     public static DeliveryHudPayload inactive() {

@@ -39,7 +39,7 @@ import io.github.brooswitminecraft.couriercraft.dispatcher.PillagerAmbushHandler
  */
 @Mod(CourierCraftMod.MODID)
 public class CourierCraftMod {
-    public static final String MODID = "couriercraft";
+    public static final String MODID = "dynamiccontracts";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     /**
@@ -55,13 +55,14 @@ public class CourierCraftMod {
 
     public CourierCraftMod(IEventBus modEventBus, ModContainer modContainer) {
         DynamicVehiclesCompatibility.verify();
+        if(net.neoforged.fml.ModList.get().isLoaded("couriercraft"))throw new IllegalStateException("Remove Courier Craft before installing Dynamic Contracts: the old registry IDs are deliberately preserved.");
 
         java.nio.file.Path configDir = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get();
         LegacyConfigMigration.migrateServerConfig(configDir);
         LegacyConfigMigration.migrateClientConfig(configDir);
 
-        modContainer.registerConfig(ModConfig.Type.SERVER, DispatcherOfferConfig.SPEC);
-        modContainer.registerConfig(ModConfig.Type.CLIENT, DispatcherClientConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.SERVER, DispatcherOfferConfig.SPEC, "couriercraft-server.toml");
+        modContainer.registerConfig(ModConfig.Type.CLIENT, DispatcherClientConfig.SPEC, "couriercraft-client.toml");
 
         DispatcherBlocks.BLOCKS.register(modEventBus);
         DispatcherBlocks.ITEMS.register(modEventBus);
@@ -69,11 +70,14 @@ public class CourierCraftMod {
         DispatcherPoiTypes.POI_TYPES.register(modEventBus);
         DispatcherProfession.PROFESSIONS.register(modEventBus);
         DispatcherOfferMenus.MENUS.register(modEventBus);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.MENUS.register(modEventBus);
 
         modEventBus.addListener(this::addCreative);
         modEventBus.addListener(this::registerPayloads);
 
         NeoForge.EVENT_BUS.addListener(LegacyConfigMigration::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractData::register);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractService::onDrops);
         NeoForge.EVENT_BUS.addListener(DispatcherInteractionHandler::onEntityInteract);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onServerTick);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onPlayerLoggedIn);
@@ -81,7 +85,7 @@ public class CourierCraftMod {
         NeoForge.EVENT_BUS.addListener(PillagerAmbushHandler::onEntityJoinLevel);
         NeoForge.EVENT_BUS.addListener(PillagerAmbushHandler::onEntityLeaveLevel);
 
-        LOGGER.info("Courier Craft loaded");
+        LOGGER.info("Dynamic Contracts loaded");
     }
 
     private void addCreative(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) {
@@ -91,7 +95,7 @@ public class CourierCraftMod {
     }
 
     private void registerPayloads(net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
         registrar.playToServer(DispatcherOfferAcceptPayload.TYPE, DispatcherOfferAcceptPayload.STREAM_CODEC, DispatcherOfferAcceptPayload::handle);
         registrar.playToClient(DeliveryHudPayload.TYPE, DeliveryHudPayload.STREAM_CODEC, DeliveryHudPayload::handle);
     }
@@ -103,6 +107,7 @@ public class CourierCraftMod {
         @SubscribeEvent
         public static void registerScreens(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) {
             event.register(DispatcherOfferMenus.DISPATCHER_OFFER.get(), io.github.brooswitminecraft.couriercraft.dispatcher.DispatcherOfferScreen::new);
+            event.register(io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.TYPE.get(), io.github.brooswitminecraft.couriercraft.contracts.ContractsScreen::new);
         }
 
         @SubscribeEvent

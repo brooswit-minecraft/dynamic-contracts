@@ -1,0 +1,53 @@
+{
+  "title": "Monster bounty",
+  "description": "Defeat a marked group of monsters and return their proof.",
+  "min_rank": 1,
+  "base_reward": 5,
+  "difficulty": 0.3,
+  "deadline_ticks": 24000,
+  "reward_per_block": 0.025,
+  "selectors": {
+    "source": {
+      "kind": "source",
+      "min_distance": 0,
+      "max_distance": 0
+    },
+    "site": {
+      "kind": "nearby",
+      "min_distance": 48,
+      "max_distance": 160
+    }
+  },
+  "steps": [
+    {
+      "action": "reach",
+      "target": "site",
+      "description": "Find the encounter site",
+      "radius": 16
+    },
+    {
+      "action": "spawn_encounter",
+      "target": "site",
+      "description": "Approach the encounter",
+      "entity": "minecraft:zombie",
+      "count": 3,
+      "radius": 16
+    },
+    {
+      "action": "defeat_group",
+      "target": "site",
+      "description": "Defeat the marked group",
+      "radius": 16
+    },
+    {
+      "action": "return_proof",
+      "target": "source",
+      "description": "Return contract proof"
+    },
+    {
+      "action": "reward",
+      "target": "source",
+      "description": "Collect reward"
+    }
+  ]
+}
