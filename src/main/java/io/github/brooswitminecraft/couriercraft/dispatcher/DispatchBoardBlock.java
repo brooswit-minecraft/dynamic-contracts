@@ -61,16 +61,14 @@ public final class DispatchBoardBlock extends Block implements EntityBlock {
 
         UUID boardId=boardEntity.getOrCreateBoardId();
         if(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(serverPlayer,boardId,pos))return InteractionResult.CONSUME;
-        if (DeliveryContracts.hasActive(serverPlayer)) {
-            serverPlayer.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
-            return InteractionResult.CONSUME;
-        }
+        boolean active=DeliveryContracts.hasActive(serverPlayer);
+        if(active)serverPlayer.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
         var role=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().roles().get("dynamiccontracts:dispatcher");
         if(role==null)return InteractionResult.CONSUME;
         var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Origin(boardId,pos,role.profession());
-        var offers=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(serverPlayer,serverLevel,origin,role);
+        var offers=active?java.util.List.<io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer>of():io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(serverPlayer,serverLevel,origin,role);
         DispatcherMenuAnchor anchor=openingPlayer->openingPlayer.level()==serverLevel&&serverLevel.getBlockEntity(pos)==boardEntity&&openingPlayer.distanceToSqr(Vec3.atCenterOf(pos))<=64;
-        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(serverPlayer,offers,anchor);
+        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(serverPlayer,offers,anchor,role);
 
         return InteractionResult.CONSUME;
     }

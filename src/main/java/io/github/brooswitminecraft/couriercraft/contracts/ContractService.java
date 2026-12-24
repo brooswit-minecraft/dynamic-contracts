@@ -31,7 +31,7 @@ public final class ContractService {
         if(DeliveryContracts.hasActive(p))return false;
         var template=offer.plan();long now=p.server.overworld().getGameTime();
         var plan=new ContractInstance(template.id(),p.getUUID(),template.definition(),template.title(),now,now+offer.duration(),template.reward(),template.difficulty(),
-            template.steps(),0,List.of(),Set.of());
+            template.steps(),0,List.of(),Set.of(),template.scoring(),template.acceptedRank());
         var storage=ContractStorage.of(p.server);
         if(!storage.journal().accept(plan))return false;
         storage.setDirty();p.sendSystemMessage(Component.literal("Accepted: "+plan.title()));hud(p,plan);return true;
@@ -105,8 +105,8 @@ public final class ContractService {
         next(p,s,i,i.advance());return true;
     }
     private static void next(ServerPlayer p,ContractStorage s,ContractInstance was,ContractInstance next){
-        if(!s.journal().replace(was,next))return;s.setDirty();
-        if(next.complete()){p.sendSystemMessage(Component.literal("Contract complete: "+was.title()));DeliveryContracts.clearHud(p);rewards(p,s);}
+        if(!s.journal().replace(was,next,p.server.overworld().getGameTime(),p.getGameProfile().getName()))return;s.setDirty();
+        if(next.complete()){p.sendSystemMessage(Component.literal("Contract complete: "+was.title()+" — score "+s.journal().scoreFor(was.id()).orElseThrow().score()));DeliveryContracts.clearHud(p);rewards(p,s);}
         else{p.sendSystemMessage(Component.literal(next.current().step().description()));hud(p,next);}
     }
     private static void hud(ServerPlayer p,ContractInstance i){

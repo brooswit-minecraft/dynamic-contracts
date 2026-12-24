@@ -251,6 +251,41 @@ public final class DispatcherGameTests {
         helper.assertTrue(sneak.isCanceled()&&player.containerMenu instanceof io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu,"sneak-right click not contracts");helper.succeed();
     }
 
+    @GameTest(templateNamespace="dynamicvehicles",template="dispatch_profession",batch="contractLeaderboardTwoPlayers")
+    public static void contractLeaderboardTwoPlayers(GameTestHelper helper){
+        var level=helper.getLevel();var a=GameTestMockPlayers.create(helper);var b=GameTestMockPlayers.create(helper);
+        var pos=helper.absolutePos(new BlockPos(2,2,2));
+        for(var p:java.util.List.of(a,b))ChannelAttributes.getOrCreateAdHocChannels(p.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
+        var storage=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer());var journal=storage.journal();
+        var low=finishScoredCourier(helper,a,pos,20);var middle=finishScoredCourier(helper,b,pos,120);var high=finishScoredCourier(helper,a,pos,300);
+        helper.assertTrue(high.score()>middle.score()&&middle.score()>low.score(),"route-dependent scores not ordered");
+        var board=journal.leaderboard("dynamiccontracts:local_courier",100).stream().filter(s->s.player().equals(a.getUUID())||s.player().equals(b.getUUID())).toList();
+        helper.assertTrue(board.size()==2&&board.get(0).instance().equals(high.instance())&&board.get(1).instance().equals(middle.instance()),"best per player / stable ranking incorrect");
+        helper.assertTrue(journal.scoreFor(low.instance()).isPresent(),"non-best completion must still earn score");
+        helper.assertTrue(journal.leaderboard("dynamiccontracts:local_circuit",100).stream().noneMatch(s->s.player().equals(a.getUUID())||s.player().equals(b.getUUID())),"different type leaked scores");
+        var old=storage.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess());var reopened=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(old,level.registryAccess());
+        helper.assertTrue(reopened.journal().leaderboard("dynamiccontracts:local_courier",100).equals(journal.leaderboard("dynamiccontracts:local_courier",100)),"board did not persist on save/reopen");
+        var schema1=old.copy();schema1.putInt("Schema",1);schema1.remove("Scores");var migrated=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.load(schema1,level.registryAccess());
+        helper.assertTrue(migrated.journal().scoreFor(high.instance()).orElseThrow().score()<=high.score(),"migration invented historical time bonus");
+        helper.assertTrue(migrated.journal().scoreFor(high.instance()).isPresent(),"historical completion disappeared");
+        var ui=io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.boards(journal,java.util.List.of("dynamiccontracts:local_courier","dynamiccontracts:regional_race"));
+        helper.assertTrue(ui.size()==2&&ui.get(0).standings().stream().anyMatch(s->s.score()==high.score())&&ui.get(1).definition().equals("dynamiccontracts:regional_race"),"authoritative menu leaderboard snapshot missing eligible/locked board");
+        helper.assertTrue(journal.rank(a.getUUID())==1,"two completions should not change rank");finishScoredCourier(helper,a,pos,70);helper.assertTrue(journal.rank(a.getUUID())==2,"third completion did not advance rank");
+        helper.succeed();
+    }
+    private static io.github.brooswitminecraft.couriercraft.contracts.ContractJournal.ScoreEntry finishScoredCourier(GameTestHelper helper,ServerPlayer player,BlockPos pos,int distance){
+        var level=helper.getLevel();player.moveTo(pos.getCenter());var d=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts().get("dynamiccontracts:local_courier");UUID issuer=UUID.randomUUID(),recipient=UUID.randomUUID();
+        var dest=pos.offset(distance,0,0);String dimension=level.dimension().location().toString();
+        var from=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(dimension,pos.getX(),pos.getY(),pos.getZ(),issuer,0,0);
+        var to=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(dimension,dest.getX(),dest.getY(),dest.getZ(),recipient,0,0);long now=level.getServer().overworld().getGameTime();
+        var i=io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.materialize(UUID.randomUUID(),player.getUUID(),d,java.util.Map.of("source",from,"recipient",to),now,1);
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.accept(player,new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer(i,distance,d.description(),d.deadlineTicks())),"accept scored courier");
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,issuer,pos),"scored pickup");player.moveTo(dest.getCenter());
+        helper.assertTrue(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(player,recipient,dest),"scored delivery");io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
+        var j=io.github.brooswitminecraft.couriercraft.contracts.ContractStorage.of(level.getServer()).journal();helper.assertTrue(j.completed(player.getUUID()).stream().filter(c->c.id().equals(i.id())).count()==1,"duplicate completion");
+        helper.assertFalse(j.accept(i),"completed instance accepted again");return j.scoreFor(i.id()).orElseThrow();
+    }
+
     /** MINECRAFT-323 AC4: a placed board's UUID survives its block entity being reloaded from NBT. */
     @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession")
     public static void dispatchBoardPersistsItsUuidAcrossReload(GameTestHelper helper) {

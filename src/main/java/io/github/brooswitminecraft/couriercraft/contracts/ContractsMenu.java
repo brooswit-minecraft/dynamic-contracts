@@ -17,25 +17,35 @@ public final class ContractsMenu extends AbstractContainerMenu {
     public static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(Registries.MENU,"dynamiccontracts");
     public static final DeferredHolder<MenuType<?>,MenuType<ContractsMenu>> TYPE=MENUS.register("contracts",()->IMenuTypeExtension.create(ContractsMenu::new));
     public record Row(String title,String description,double distance,double difficulty,int reward,long duration){}
+    public record Standing(String player,int score,long elapsedTicks){}
+    public record Board(String definition,String title,String rule,List<Standing> standings){public Board{standings=List.copyOf(standings);}}
     private final List<ContractOffers.Offer> offers;
     private final List<Row> rows;
+    private final List<Board> boards;
     private final DispatcherMenuAnchor anchor;
-    private ContractsMenu(int id,Inventory inventory,List<ContractOffers.Offer> offers,DispatcherMenuAnchor anchor){
-        super(TYPE.get(),id);this.offers=List.copyOf(offers);this.anchor=anchor;rows=rows(offers);
+    private ContractsMenu(int id,Inventory inventory,List<ContractOffers.Offer> offers,DispatcherMenuAnchor anchor,List<Board> boards){
+        super(TYPE.get(),id);this.offers=List.copyOf(offers);this.anchor=anchor;rows=rows(offers);this.boards=List.copyOf(boards);
     }
     public ContractsMenu(int id,Inventory inventory,RegistryFriendlyByteBuf buf){
         super(TYPE.get(),id);offers=List.of();anchor=null;
         int size=buf.readVarInt();if(size<0||size>32)throw new IllegalArgumentException("Invalid contract menu rows");
         List<Row> r=new ArrayList<>(size);for(int n=0;n<size;n++)r.add(new Row(buf.readUtf(60),buf.readUtf(240),buf.readDouble(),buf.readDouble(),buf.readVarInt(),buf.readVarLong()));rows=List.copyOf(r);
+        int count=buf.readVarInt();if(count<0||count>32)throw new IllegalArgumentException("Invalid leaderboard count");List<Board> decoded=new ArrayList<>();
+        for(int n=0;n<count;n++){String definition=buf.readUtf(240),title=buf.readUtf(60),rule=buf.readUtf(240);int entries=buf.readVarInt();if(entries<0||entries>10)throw new IllegalArgumentException("Invalid leaderboard size");List<Standing> standings=new ArrayList<>();for(int e=0;e<entries;e++)standings.add(new Standing(buf.readUtf(64),buf.readVarInt(),buf.readVarLong()));decoded.add(new Board(definition,title,rule,standings));}boards=List.copyOf(decoded);
     }
     public static List<Row> rows(List<ContractOffers.Offer> offers){return offers.stream().map(o->new Row(o.plan().title(),o.description(),o.distance(),o.plan().difficulty(),o.plan().reward(),o.duration())).toList();}
-    public List<Row> rows(){return rows;}
-    public static void open(ServerPlayer p,List<ContractOffers.Offer> offers,DispatcherMenuAnchor anchor){open(p,offers,anchor,"Dispatcher");}
-    public static void open(ServerPlayer p,List<ContractOffers.Offer> offers,DispatcherMenuAnchor anchor,String roleTitle){
+    public List<Row> rows(){return rows;}public List<Board> boards(){return boards;}
+    public static List<Board> boards(ContractJournal journal,List<String> definitions){
+        List<Board> result=new ArrayList<>();for(String id:definitions){var d=ContractData.current().contracts().get(id);if(d==null)continue;
+            var standings=journal.leaderboard(id,10).stream().map(s->new Standing(s.playerName(),s.score(),s.elapsedTicks())).toList();result.add(new Board(id,d.title(),d.scoring().rule(),standings));}return List.copyOf(result);
+    }
+    public static void open(ServerPlayer p,List<ContractOffers.Offer> offers,DispatcherMenuAnchor anchor,ContractCatalog.Role role){
+        var boards=boards(ContractStorage.of(p.server).journal(),role.offers());
         p.openMenu(new MenuProvider(){
-            @Override public Component getDisplayName(){return Component.literal(roleTitle+" Contracts");}
-            @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player){return new ContractsMenu(id,inv,offers,anchor);}
-        },buf->{var rows=rows(offers);buf.writeVarInt(rows.size());for(Row r:rows){buf.writeUtf(r.title(),60);buf.writeUtf(r.description(),240);buf.writeDouble(r.distance());buf.writeDouble(r.difficulty());buf.writeVarInt(r.reward());buf.writeVarLong(r.duration());}});
+            @Override public Component getDisplayName(){return Component.literal(role.title()+" Contracts");}
+            @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player){return new ContractsMenu(id,inv,offers,anchor,boards);}
+        },buf->{var rows=rows(offers);buf.writeVarInt(rows.size());for(Row r:rows){buf.writeUtf(r.title(),60);buf.writeUtf(r.description(),240);buf.writeDouble(r.distance());buf.writeDouble(r.difficulty());buf.writeVarInt(r.reward());buf.writeVarLong(r.duration());}
+            buf.writeVarInt(boards.size());for(Board b:boards){buf.writeUtf(b.definition(),240);buf.writeUtf(b.title(),60);buf.writeUtf(b.rule(),240);buf.writeVarInt(b.standings().size());for(Standing s:b.standings()){buf.writeUtf(s.player(),64);buf.writeVarInt(s.score());buf.writeVarLong(s.elapsedTicks());}}});
     }
     public void acceptOffer(ServerPlayer player,int index){
         if(!stillValid(player)){player.closeContainer();return;}

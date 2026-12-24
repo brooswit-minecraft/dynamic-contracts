@@ -30,4 +30,13 @@ class ContractFoundationTest {
   var reopened=new ContractJournal();reopened.restore(List.of(restored),List.of());while(!restored.complete()){var advanced=restored.advance();assertTrue(reopened.replace(restored,advanced));restored=advanced;}
   assertEquals(1,reopened.completed(player).size());assertFalse(reopened.accept(restored));assertEquals(1,reopened.rank(player));
  }
+ @Test void deterministicTieExpiryAndOneScorePerCompletion() throws Exception {
+  var d=ContractCatalog.parseContract("race",Files.newBufferedReader(Path.of("src/main/resources/data/dynamiccontracts/dynamic_contracts/contracts/local_circuit.json")));
+  var target=new ContractInstance.Target("minecraft:overworld",0,64,0,null,0,0);var map=Map.of("source",target,"p1",target,"p2",target,"p3",target);
+  UUID a=UUID.fromString("00000000-0000-0000-0000-000000000001"),b=UUID.fromString("00000000-0000-0000-0000-000000000002");var j=new ContractJournal();
+  for(UUID p:List.of(b,a)){var i=ContractInstance.materialize(UUID.randomUUID(),p,d,map,100,1);assertTrue(j.accept(i));while(!i.complete()){var n=i.advance();assertTrue(j.replace(i,n,200,"Player"+p));assertFalse(j.replace(i,n,200,"Player"+p));i=n;}}
+  var board=j.leaderboard("race",10);assertEquals(2,board.size());assertEquals(a,board.getFirst().player());assertEquals(board.get(0).score(),board.get(1).score());
+  var expired=ContractInstance.materialize(UUID.randomUUID(),a,d,map,300,1);assertTrue(j.accept(expired));assertTrue(j.expire(expired));assertTrue(j.scoreFor(expired.id()).isEmpty());assertEquals(2,j.allScores().size());
+  var reopened=new ContractJournal();reopened.restore(j.allActive(),j.allCompleted(),j.allScores(),false);assertEquals(board,reopened.leaderboard("race",10));assertThrows(IllegalArgumentException.class,()->reopened.restore(j.allActive(),j.allCompleted(),List.of(),false));
+ }
 }

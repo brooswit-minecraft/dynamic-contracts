@@ -38,14 +38,13 @@ public final class DispatcherInteractionHandler {
         boolean dispatcher=villager.getVillagerData().getProfession()==DispatcherProfession.DISPATCHER.get();
         // Real vanilla trade screens remain normal right-click. Sneak-click opens Contracts; dispatcher has no vanilla trades.
         if(!dispatcher&&!player.isShiftKeyDown()){player.displayClientMessage(Component.literal("Sneak-right-click for "+role.title()+" contracts"),true);return;}
-        if(DeliveryContracts.hasActive(player)){
-            player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));ProfessionInteraction.consume(event);return;
-        }
+        boolean active=DeliveryContracts.hasActive(player);
+        if(active)player.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
         var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Origin(villager.getUUID(),villager.blockPosition(),role.profession());
-        var offers=io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(player,serverLevel,origin,role);
+        var offers=active?java.util.List.<io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer>of():io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(player,serverLevel,origin,role);
         DispatcherMenuAnchor anchor=openingPlayer->villager.isAlive()&&villager.level()==openingPlayer.level()&&villager.distanceToSqr(openingPlayer)<=64
                 &&io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.role(villager,serverLevel).map(r->r.id().equals(role.id())).orElse(false);
-        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(player,offers,anchor,role.title());
+        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(player,offers,anchor,role);
         ProfessionInteraction.consume(event);
     }
 }

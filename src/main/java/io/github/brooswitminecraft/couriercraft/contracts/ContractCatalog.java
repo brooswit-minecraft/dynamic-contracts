@@ -42,7 +42,11 @@ public final class ContractCatalog {
         }
         return new ContractDefinition(id,str(o,"title"),str(o,"description"),integer(o,"min_rank",1),integer(o,"max_rank",5),
                 integer(o,"base_reward",1),decimal(o,"reward_per_block",0),integer(o,"deadline_ticks",12000),
-                decimal(o,"difficulty",0),selectors,steps);
+                decimal(o,"difficulty",0),selectors,steps,parseScoring(o));
+    }
+    private static ContractScoring parseScoring(JsonObject o){
+        if(!o.has("scoring"))return ContractScoring.DEFAULT;
+        JsonObject s=o.getAsJsonObject("scoring");return new ContractScoring(integer(s,"base",100),integer(s,"per_100_blocks",0),integer(s,"per_item",0),integer(s,"per_kill",0),integer(s,"per_checkpoint",0),integer(s,"per_rank",0),integer(s,"per_second_remaining",0));
     }
     public static Role parseRole(String id, JsonElement json){
         JsonObject o=json.getAsJsonObject();List<String> offers=new ArrayList<>();

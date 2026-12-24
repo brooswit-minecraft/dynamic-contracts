@@ -53,5 +53,11 @@
       "target": "source",
       "description": "Collect reward"
     }
-  ]
+  ],
+  "scoring": {
+    "base": 100,
+    "per_100_blocks": 20,
+    "per_second_remaining": 2,
+    "per_rank": 25
+  }
 }

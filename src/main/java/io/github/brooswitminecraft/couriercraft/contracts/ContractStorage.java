@@ -17,8 +17,9 @@ public final class ContractStorage extends SavedData {
     public static ContractStorage load(CompoundTag tag, HolderLookup.Provider registries){
         ContractStorage result=new ContractStorage();
         int version=tag.getInt("Schema");
-        if(version!=1)throw new IllegalArgumentException("Unsupported Dynamic Contracts save schema "+version);
-        result.journal.restore(read(tag.getList("Active",Tag.TAG_STRING)),read(tag.getList("Completed",Tag.TAG_STRING)));
+        if(version!=1&&version!=2)throw new IllegalArgumentException("Unsupported Dynamic Contracts save schema "+version);
+        List<ContractJournal.ScoreEntry> scores=new ArrayList<>();ListTag stored=tag.getList("Scores",Tag.TAG_STRING);for(int i=0;i<stored.size();i++)scores.add(ContractCatalog.GSON.fromJson(stored.getString(i),ContractJournal.ScoreEntry.class));
+        result.journal.restore(read(tag.getList("Active",Tag.TAG_STRING)),read(tag.getList("Completed",Tag.TAG_STRING)),scores,version==1);if(version==1)result.setDirty();
         return result;
     }
     private static List<ContractInstance> read(ListTag list){
@@ -30,6 +31,6 @@ public final class ContractStorage extends SavedData {
         ListTag list=new ListTag();for(var i:instances)list.add(StringTag.valueOf(ContractCatalog.GSON.toJson(i)));return list;
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
-        tag.putInt("Schema",1);tag.put("Active",write(journal.allActive()));tag.put("Completed",write(journal.allCompleted()));return tag;
+        tag.putInt("Schema",2);ListTag scores=new ListTag();for(var entry:journal.allScores())scores.add(StringTag.valueOf(ContractCatalog.GSON.toJson(entry)));tag.put("Scores",scores);tag.put("Active",write(journal.allActive()));tag.put("Completed",write(journal.allCompleted()));return tag;
     }
 }
