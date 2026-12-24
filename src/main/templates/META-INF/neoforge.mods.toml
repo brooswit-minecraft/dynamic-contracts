@@ -23,3 +23,11 @@ description='''Data-driven contracts: deliveries, races, bounties, settlement su
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+# This replacement owns the same persistent registry and Java package names.
+[[dependencies.${mod_id}]]
+    modId="couriercraft"
+    type="incompatible"
+    versionRange="[0,)"
+    ordering="NONE"
+    side="BOTH"
