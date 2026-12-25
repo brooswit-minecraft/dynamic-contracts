@@ -40,6 +40,9 @@ public final class ContractJournal {
         try {if(!expected.bindCurrent(target.participant(),target.x(),target.y(),target.z()).equals(next))return false;}catch(IllegalStateException invalid){return false;}
         return active.replace(expected.player(),expected,next);
     }
+    public Optional<ContractInstance> nearer(ContractInstance expected,int blocks){
+        var next=expected.nearer(blocks);return !next.equals(expected)&&active.replace(expected.player(),expected,next)?Optional.of(next):Optional.empty();
+    }
     public boolean expire(ContractInstance i){return active.remove(i.player(),i);}
     public int rank(UUID player){return Math.min(5,1+completed(player).size()/3);}
     public List<ContractInstance> completed(UUID player){return List.copyOf(completed.getOrDefault(player,List.of()));}

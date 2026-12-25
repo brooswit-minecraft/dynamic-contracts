@@ -38,6 +38,18 @@ public record ContractInstance(UUID id, UUID player, String definition, String t
         var revised=new ArrayList<>(steps);revised.set(cursor,new ResolvedStep(current.step(),new Target(t.dimension(),x,y,z,participant,t.regionX(),t.regionZ(),t.profession())));
         return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,revised,cursor,spawned,defeated,scoring,acceptedRank,plannedDistance);
     }
+    /** A group that finds no dry ground waits nearer to the plan's next other stop. Finished steps, score and pay stay as accepted. */
+    public ContractInstance nearer(int blocks){
+        if(current().step().action()!=Action.SPAWN_ENCOUNTER||!spawned.isEmpty())throw new IllegalStateException("Not a waiting encounter");
+        var site=current().target();
+        var home=steps.subList(cursor,steps.size()).stream().map(ResolvedStep::target).filter(t->t.x()!=site.x()||t.z()!=site.z()).findFirst().orElse(null);
+        if(home==null||!home.dimension().equals(site.dimension()))return this;
+        double share=Math.min(1,blocks/Math.hypot((double)home.x()-site.x(),(double)home.z()-site.z()));
+        var next=new Target(site.dimension(),site.x()+(int)Math.round(((double)home.x()-site.x())*share),site.y(),site.z()+(int)Math.round(((double)home.z()-site.z())*share),site.participant(),site.regionX(),site.regionZ(),site.profession());
+        var revised=new ArrayList<>(steps);
+        for(int n=cursor;n<revised.size();n++)if(revised.get(n).target().equals(site))revised.set(n,new ResolvedStep(revised.get(n).step(),next));
+        return new ContractInstance(id,player,definition,title,acceptedTick,deadlineTick,reward,difficulty,revised,cursor,spawned,defeated,scoring,acceptedRank,plannedDistance);
+    }
     public ContractInstance encounter(List<UUID> ids){
         if(current().step().action()!=Action.SPAWN_ENCOUNTER||!spawned.isEmpty()||ids.isEmpty()||new HashSet<>(ids).size()!=ids.size())
             throw new IllegalStateException("Encounter already materialized or wrong step");

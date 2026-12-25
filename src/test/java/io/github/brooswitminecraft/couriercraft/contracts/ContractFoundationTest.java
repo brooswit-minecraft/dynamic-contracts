@@ -30,6 +30,18 @@ class ContractFoundationTest {
   var reopened=new ContractJournal();reopened.restore(List.of(restored),List.of());while(!restored.complete()){var advanced=restored.advance();assertTrue(reopened.replace(restored,advanced));restored=advanced;}
   assertEquals(1,reopened.completed(player).size());assertFalse(reopened.accept(restored));assertEquals(1,reopened.rank(player));
  }
+ @Test void waitingEncounterMovesTowardTheWayBackOnly() throws Exception {
+  var d=ContractCatalog.parseContract("bounty",Files.newBufferedReader(Path.of("src/main/resources/data/dynamiccontracts/dynamic_contracts/contracts/bounty.json")));
+  var source=new ContractInstance.Target("minecraft:overworld",0,64,0,UUID.randomUUID(),0,0);var site=new ContractInstance.Target("minecraft:overworld",60,64,80,null,0,0);
+  var journal=new ContractJournal();var i=ContractInstance.materialize(UUID.randomUUID(),UUID.randomUUID(),d,Map.of("source",source,"site",site),200,1);assertTrue(journal.accept(i));
+  assertThrows(IllegalStateException.class,()->i.nearer(32));
+  var waiting=i.advance();assertTrue(journal.replace(i,waiting));var moved=journal.nearer(waiting,50).orElseThrow();
+  assertEquals(30,moved.current().target().x());assertEquals(40,moved.current().target().z());assertEquals(moved.current().target(),moved.steps().get(2).target());
+  assertEquals(site,moved.steps().getFirst().target());assertEquals(source,moved.steps().getLast().target());assertEquals(waiting.reward(),moved.reward());assertEquals(waiting.plannedDistance(),moved.plannedDistance());
+  assertTrue(journal.nearer(waiting,50).isEmpty(),"a stale plan moved the site");
+  var last=journal.nearer(moved,500).orElseThrow();assertEquals(0,last.current().target().x());assertTrue(journal.nearer(last,50).isEmpty());
+  assertThrows(IllegalStateException.class,()->last.encounter(List.of(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID())).nearer(32));
+ }
  @Test void deterministicTieExpiryAndOneScorePerCompletion() throws Exception {
   var d=ContractCatalog.parseContract("race",Files.newBufferedReader(Path.of("src/main/resources/data/dynamiccontracts/dynamic_contracts/contracts/local_circuit.json")));
   var target=new ContractInstance.Target("minecraft:overworld",0,64,0,null,0,0);var map=Map.of("source",target,"p1",target,"p2",target,"p3",target);

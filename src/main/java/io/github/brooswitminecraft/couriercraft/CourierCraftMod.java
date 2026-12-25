@@ -78,6 +78,7 @@ public class CourierCraftMod {
         NeoForge.EVENT_BUS.addListener(LegacyConfigMigration::onServerAboutToStart);
         NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractData::register);
         NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractService::onDrops);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractService::onConversion);
         NeoForge.EVENT_BUS.addListener(DispatcherInteractionHandler::onEntityInteract);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onServerTick);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onPlayerLoggedIn);
