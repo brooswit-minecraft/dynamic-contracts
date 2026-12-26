@@ -9,6 +9,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -154,6 +158,78 @@ public final class SettlementFounderGameTests {
                 helper.absolutePos(new BlockPos(0, 0, 0)), helper.absolutePos(new BlockPos(9, 12, 9)));
         helper.assertTrue(helper.getLevel().getEntitiesOfClass(Villager.class, footprint).isEmpty(),
                 "a deferred arrival must not spawn a villager");
+        helper.succeed();
+    }
+
+    /**
+     * Natural ground is rarely bare. Wild plants and thin snow give way to the board; a block with a
+     * top to stand on that the height map doesn't count (deep snow, a carpet, another mod's sloped
+     * layer) stays as it is and carries the board. Before, each of these kept the job open for ever,
+     * after it had already taken the logs.
+     */
+    @GameTest(templateNamespace = "dynamicvehicles", template = "settlement_test")
+    public static void arrivalFoundsOnNaturalGroundCover(GameTestHelper helper) {
+        BlockState snow = Blocks.SNOW.defaultBlockState();
+        BlockState tall = Blocks.TALL_GRASS.defaultBlockState();
+        foundsOn(helper, "short grass", 0, Blocks.SHORT_GRASS.defaultBlockState());
+        foundsOn(helper, "tall grass", 0, tall.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER),
+                tall.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
+        foundsOn(helper, "a flower", 0, Blocks.POPPY.defaultBlockState());
+        foundsOn(helper, "thin snow", 0, snow);
+        foundsOn(helper, "deep snow", 1, snow.setValue(SnowLayerBlock.LAYERS, 5));
+        foundsOn(helper, "a carpet", 1, Blocks.WHITE_CARPET.defaultBlockState());
+        foundsOn(helper, "a carpet on a snow block's worth of layers", 2, snow.setValue(SnowLayerBlock.LAYERS, 8),
+                Blocks.WHITE_CARPET.defaultBlockState());
+        helper.succeed();
+    }
+
+    /** Puts {@code cover} on flat ground and founds there; the lowest {@code kept} blocks of it must carry the board unchanged. */
+    private static void foundsOn(GameTestHelper helper, String what, int kept, BlockState... cover) {
+        AABB footprint = AABB.encapsulatingFullBlocks(
+                helper.absolutePos(new BlockPos(0, 0, 0)), helper.absolutePos(new BlockPos(9, 12, 9)));
+        helper.getLevel().getEntitiesOfClass(Villager.class, footprint).forEach(Villager::discard);
+        prepareFlatGround(helper);
+        for (int i = 0; i < cover.length; i++) {
+            helper.setBlock(ANCHOR.above(i), cover[i]);
+        }
+        for (int i = 0; i < cover.length; i++) {
+            helper.assertTrue(helper.getBlockState(ANCHOR.above(i)) == cover[i], what + ": the test's own ground did not hold");
+        }
+        BlockPos absoluteAnchor = helper.absolutePos(ANCHOR);
+        ServerPlayer player = GameTestMockPlayers.create(helper);
+        int[] region = freshDestinationRegion(helper);
+        DeliveryContract contract = new DeliveryContract(
+                player.getUUID(), UUID.randomUUID(), "minecraft:overworld", region[0], region[1],
+                absoluteAnchor.getX(), absoluteAnchor.getY(), absoluteAnchor.getZ(),
+                0.0D, 0.0D, 0L, 1L);
+
+        boolean completed = SettlementFounder.onArrival(player, contract, DeliveryContractStorage.of(helper.getLevel().getServer()));
+
+        helper.assertTrue(completed, what + " must not keep the post from being founded");
+        BlockPos board = ANCHOR.above(kept);
+        helper.assertTrue(helper.getBlockState(board).is(DispatcherBlocks.DISPATCH_BOARD.get()), what + ": the board is not on the ground");
+        for (int i = 0; i < kept; i++) {
+            helper.assertTrue(helper.getBlockState(ANCHOR.above(i)) == cover[i], what + ": the ground under the board changed");
+        }
+        helper.assertTrue(helper.getBlockState(ANCHOR.below()).is(Blocks.DIRT), what + ": the soil changed");
+        helper.assertTrue(helper.getBlockState(board.above()).isAir(), what + ": something is left where the Dispatcher stands");
+        List<Villager> villagers = helper.getLevel().getEntitiesOfClass(Villager.class, footprint);
+        helper.assertTrue(villagers.size() == 1, what + ": expected exactly one villager, found " + villagers.size());
+        helper.assertTrue(villagers.get(0).blockPosition().equals(helper.absolutePos(board.above())),
+                what + ": the Dispatcher does not stand on the board");
+    }
+
+    /** A canopy resting on a partial block still defers, and both stay as they were. */
+    @GameTest(templateNamespace = "dynamicvehicles", template = "settlement_test")
+    public static void arrivalUnderACanopyOnPartialGroundStillDefers(GameTestHelper helper) {
+        prepareFlatGround(helper);
+        BlockState snow = Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 5);
+        helper.setBlock(ANCHOR, snow);
+        helper.setBlock(ANCHOR.above(), Blocks.OAK_LEAVES);
+        helper.assertTrue(SettlementFounder.findSurfacePoint(helper.getLevel(), helper.absolutePos(ANCHOR)) == null,
+                "leaves above partial ground must defer");
+        helper.assertTrue(helper.getBlockState(ANCHOR) == snow && helper.getBlockState(ANCHOR.above()).is(Blocks.OAK_LEAVES),
+                "looking for a surface must not change the land");
         helper.succeed();
     }
 
