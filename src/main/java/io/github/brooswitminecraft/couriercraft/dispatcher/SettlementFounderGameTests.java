@@ -3,11 +3,13 @@ package io.github.brooswitminecraft.couriercraft.dispatcher;
 import io.github.brooswitminecraft.couriercraft.CourierCraftMod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.level.block.Blocks;
@@ -235,7 +237,7 @@ public final class SettlementFounderGameTests {
         helper.succeed();
     }
 
-    /** The post's one Dispatcher keeps its job from the first tick on, also before it has found its board, and through a save. */
+    /** The post's one Dispatcher works at the post's own board from the first tick on, nobody else can take that place, and a save keeps it. */
     @GameTest(templateNamespace = "dynamicvehicles", template = "settlement_test", timeoutTicks = 200)
     public static void theFoundedDispatcherNeverLosesItsJob(GameTestHelper helper) {
         prepareFlatGround(helper);
@@ -251,12 +253,18 @@ public final class SettlementFounderGameTests {
         List<Villager> villagers = helper.getLevel().getEntitiesOfClass(Villager.class, new AABB(absoluteAnchor.above()));
         helper.assertTrue(villagers.size() == 1, "expected exactly one villager, found " + villagers.size());
         Villager dispatcher = villagers.get(0);
-        helper.startSequence().thenExecuteFor(100, () -> helper.assertTrue(
-                dispatcher.isAlive() && dispatcher.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(),
-                "the Dispatcher lost its job")).thenExecute(() -> {
+        GlobalPos board = GlobalPos.of(helper.getLevel().dimension(), absoluteAnchor);
+        helper.startSequence().thenExecuteFor(100, () -> {
+            helper.assertTrue(dispatcher.isAlive() && dispatcher.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(),
+                    "the Dispatcher lost its job");
+            helper.assertTrue(dispatcher.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(board::equals).isPresent(),
+                    "the Dispatcher forgot its board");
+            helper.assertTrue(helper.getLevel().getPoiManager().getFreeTickets(absoluteAnchor) == 0, "the board's place is open");
+        }).thenExecute(() -> {
             Villager loaded = EntityType.VILLAGER.create(helper.getLevel());
             loaded.load(dispatcher.saveWithoutId(new CompoundTag()));
-            helper.assertTrue(loaded.getUUID().equals(dispatcher.getUUID()) && loaded.getVillagerXp() == dispatcher.getVillagerXp()
+            helper.assertTrue(loaded.getUUID().equals(dispatcher.getUUID())
+                    && loaded.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(board::equals).isPresent()
                     && loaded.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(), "the Dispatcher changed in a save");
         }).thenSucceed();
     }

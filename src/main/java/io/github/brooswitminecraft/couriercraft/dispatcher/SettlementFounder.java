@@ -2,6 +2,7 @@ package io.github.brooswitminecraft.couriercraft.dispatcher;
 
 import io.github.brooswitminecraft.couriercraft.CourierCraftMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,6 +10,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -89,11 +91,14 @@ public final class SettlementFounder {
         if (villager != null) {
             villager.moveTo(boardPos.getX() + 0.5D, boardPos.getY() + 1.0D, boardPos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
             villager.setVillagerData(villager.getVillagerData().setProfession(DispatcherProfession.DISPATCHER.get()));
-            // A villager without experience drops a profession it has no workplace for on its first tick, and is
-            // jobless until it has found the board and walked back to it. One point keeps the job, as after a trade.
-            villager.setVillagerXp(1);
         }
-        if (villager == null || !level.addFreshEntity(villager)) {
+        if (villager != null && level.addFreshEntity(villager)) {
+            // Hire it at this board, as the game does when a villager takes a job by itself: the board's one place, the
+            // memory of it, and the brain of its new profession. Without these it drops the job on its first tick.
+            level.getPoiManager().take(DispatcherProfession.DISPATCHER.get().heldJobSite(), (type, pos) -> pos.equals(boardPos), boardPos, 1)
+                    .ifPresent(pos -> villager.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), pos)));
+            villager.refreshBrain(level);
+        } else {
             CourierCraftMod.LOGGER.warn("The new post at {} has no Dispatcher: the game refused the villager. Its Dispatch Board works without one", boardPos);
         }
         // A short, server-visible fireworks burst is intentionally tied to the same durable claim.
