@@ -1,12 +1,16 @@
 package io.github.brooswitminecraft.couriercraft.dispatcher;
 
+import io.github.brooswitminecraft.couriercraft.CourierCraftMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,12 +21,17 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * destination, the destination is marked with a single Dispatch Board and a single Dispatcher
  * villager placed on the surface, found but never forced: no terrain is cleared or filled, and
  * no shack, platform, or extra villagers are generated (MINECRAFT-393). The top of water counts
- * as a surface. The only reasons to defer are an unloaded destination chunk, a column with
- * nothing to stand on at all, or a column whose candidate board cell or villager clearance is
- * actually blocked (e.g. a low tree canopy); all three leave the delivery active so a later sweep
- * can retry without losing its contract, and none of them mutate the world first.
+ * as a surface, and so does the top of a partial block such as a snow drift or a sloped layer.
+ * Grass and flowers give way to the board, as they do for a player placing one. The only reasons to
+ * defer are an unloaded destination chunk, a column with nothing to stand on at all, or a column
+ * whose candidate board cell or villager clearance is actually blocked (e.g. a low tree canopy); all
+ * three leave the delivery active so a later sweep can retry without losing its contract, and none
+ * of them mutate the world first.
  */
 public final class SettlementFounder {
+    /** Partial blocks stacked on natural ground before the column counts as blocked. */
+    private static final int MAX_PARTIAL_BLOCKS = 4;
+
     private SettlementFounder() {
     }
 
@@ -82,7 +91,15 @@ public final class SettlementFounder {
         if (villager != null) {
             villager.moveTo(boardPos.getX() + 0.5D, boardPos.getY() + 1.0D, boardPos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
             villager.setVillagerData(villager.getVillagerData().setProfession(DispatcherProfession.DISPATCHER.get()));
-            level.addFreshEntity(villager);
+        }
+        if (villager != null && level.addFreshEntity(villager)) {
+            // Hire it at this board, as the game does when a villager takes a job by itself: the board's one place, the
+            // memory of it, and the brain of its new profession. Without these it drops the job on its first tick.
+            level.getPoiManager().take(DispatcherProfession.DISPATCHER.get().heldJobSite(), (type, pos) -> pos.equals(boardPos), boardPos, 1)
+                    .ifPresent(pos -> villager.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), pos)));
+            villager.refreshBrain(level);
+        } else {
+            CourierCraftMod.LOGGER.warn("The new post at {} has no Dispatcher: the game refused the villager. Its Dispatch Board works without one", boardPos);
         }
         // A short, server-visible fireworks burst is intentionally tied to the same durable claim.
         level.sendParticles(ParticleTypes.FIREWORK, boardPos.getX() + 0.5D, boardPos.getY() + 2.0D, boardPos.getZ() + 0.5D,
@@ -97,27 +114,42 @@ public final class SettlementFounder {
     /**
      * The surface at {@code column}'s (x, z): the first non-motion-blocking position above the
      * highest motion-blocking block, fluids included, so the top of water is an acceptable
-     * surface. {@code MOTION_BLOCKING_NO_LEAVES} deliberately ignores leaves, so that candidate
-     * height alone is not proof the board cell is actually empty - a low canopy can leave real
-     * leaf blocks sitting exactly there. {@code null} when the column has nothing to stand on at
-     * all (e.g. an unbroken void), when there is no room above it within the build height limit,
-     * when the board cell itself is occupied by something other than air or a fluid (so placing
-     * the board would destroy it rather than just claim a found surface), or when the villager's
-     * two cells above the board are not both clear for it to stand in.
+     * surface. {@code MOTION_BLOCKING_NO_LEAVES} ignores more than leaves: it also skips every block
+     * the game doesn't call solid, such as snow layers, carpets and the sloped layers other mods put
+     * on natural hills. Those are ground to stand on, so the board goes on top of them, where a
+     * player would place it, and they stay as they are. {@code null} when the column has nothing to
+     * stand on at all (e.g. an unbroken void), when there is no room above it within the build
+     * height limit, when leaves sit in the board cell, or when the board cell and the villager's two
+     * cells above it are not all clear.
      */
     static BlockPos findSurfacePoint(ServerLevel level, BlockPos column) {
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ());
-        if (y <= level.getMinBuildHeight() || y + 2 > level.getMaxBuildHeight() - 1) {
+        if (y <= level.getMinBuildHeight()) {
             return null;
         }
         BlockPos boardPos = new BlockPos(column.getX(), y, column.getZ());
-        BlockState boardCell = level.getBlockState(boardPos);
-        if (!boardCell.isAir() && boardCell.getFluidState().isEmpty()) {
+        for (int partial = 0; partial < MAX_PARTIAL_BLOCKS && isPartialGround(level, boardPos); partial++) {
+            boardPos = boardPos.above();
+        }
+        if (boardPos.getY() + 2 > level.getMaxBuildHeight() - 1) {
             return null;
         }
-        if (!level.getBlockState(boardPos.above()).isAir() || !level.getBlockState(boardPos.above(2)).isAir()) {
+        if (level.getBlockState(boardPos).getFluidState().isEmpty() && !isClear(level, boardPos)) {
             return null;
         }
-        return boardPos;
+        return isClear(level, boardPos.above()) && isClear(level, boardPos.above(2)) ? boardPos : null;
+    }
+
+    /** A block with a top to stand on that the height map doesn't count. A canopy is not ground. */
+    private static boolean isPartialGround(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return !state.is(BlockTags.LEAVES) && state.getFluidState().isEmpty() && !state.getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** Air, or a wild plant or thin snow that gives way: nothing that anybody would miss. */
+    private static boolean isClear(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.isAir() || state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty()
+                && (state.canBeReplaced() || state.is(BlockTags.SMALL_FLOWERS) || state.is(BlockTags.TALL_FLOWERS));
     }
 }
