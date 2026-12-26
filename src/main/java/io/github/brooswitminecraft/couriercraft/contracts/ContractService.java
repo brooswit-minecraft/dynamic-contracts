@@ -14,9 +14,14 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.Unbreakable;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.tags.StructureTags;
+import net.minecraft.world.Difficulty;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
@@ -24,7 +29,14 @@ import java.util.*;
 import static io.github.brooswitminecraft.couriercraft.contracts.ContractDefinition.Action;
 
 public final class ContractService {
-    private static final String TOKEN="DynamicContractsId", KIND="DynamicContractsKind", CLAIMED="DynamicContractsRewards";
+    private static final String TOKEN="DynamicContractsId", KIND="DynamicContractsKind", CLAIMED="DynamicContractsRewards", REPLACED="DynamicContractsProofReplaced";
+    /** Columns around a wanted spot, nearest first. */
+    private static final int SEARCH=EncounterLayout.SEARCH,NEARER=32;
+    private static final List<int[]> NEAR=new ArrayList<>();
+    static{
+        for(int x=-SEARCH;x<=SEARCH;x++)for(int z=-SEARCH;z<=SEARCH;z++)NEAR.add(new int[]{x,z});
+        NEAR.sort(Comparator.comparingInt(o->o[0]*o[0]+o[1]*o[1]));
+    }
     private ContractService(){}
     public static boolean hasActive(ServerPlayer p){return ContractStorage.of(p.server).journal().active(p.getUUID()).isPresent();}
     public static boolean accept(ServerPlayer p,ContractOffers.Offer offer){
@@ -94,7 +106,10 @@ public final class ContractService {
             }
             case GIVE_PARCEL,RETURN_PROOF->{
                 String kind=step.action()==Action.GIVE_PARCEL?"parcel":"proof";int slot=tokenSlot(p,i.id(),kind);
-                if(slot<0){p.sendSystemMessage(Component.literal("Bring the contract's "+kind+"."));return true;}
+                if(slot<0){
+                    var site=step.action()==Action.RETURN_PROOF&&!proofReplaced(p,i)?encounterSite(i):null;
+                    p.sendSystemMessage(Component.literal("Bring the contract's "+kind+"."+(site==null?"":" If it is gone for good, go back to the marked site at "+site.target().x()+", "+site.target().z()+". You can get one replacement there.")));return true;
+                }
                 p.getInventory().getItem(slot).shrink(1);p.getInventory().setChanged();
             }
             case RESOURCE_TURN_IN->{
@@ -149,7 +164,10 @@ public final class ContractService {
         var resolved=i.current();var step=resolved.step();var t=resolved.target();
         switch(step.action()){
             case REACH,CHECKPOINT->{if(at(p,t,step.radius()))next(p,s,i,i.advance());}
-            case TAKE_PARCEL,GIVE_PARCEL,RETURN_PROOF->{if(t.participant()==null&&at(p,t,step.radius()))resolveParticipant(p,s,i);}
+            case TAKE_PARCEL,GIVE_PARCEL,RETURN_PROOF->{
+                if(step.action()==Action.RETURN_PROOF)replaceProof(p,i);
+                if(t.participant()==null&&at(p,t,step.radius()))resolveParticipant(p,s,i);
+            }
             case REWARD->next(p,s,i,i.advance());
             case RESOURCE_TURN_IN->{if(t.participant()==null&&at(p,t,step.radius())&&takeResources(p,step.item(),step.count()))next(p,s,i,i.advance());}
             case DEFEAT_GROUP->{if(i.allDefeated())next(p,s,i,i.advance());}
@@ -162,6 +180,28 @@ public final class ContractService {
             case SPAWN_ENCOUNTER->{if(at(p,t,step.radius()))spawn(p,s,i,resolved);}
             default->{}
         }
+    }
+    private static UUID proofId(ContractInstance i){return UUID.nameUUIDFromBytes((i.id()+":proof").getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    private static ContractInstance.ResolvedStep encounterSite(ContractInstance i){
+        return i.steps().stream().filter(r->r.step().action()==Action.SPAWN_ENCOUNTER).findFirst().orElse(null);
+    }
+    private static boolean proofReplaced(ServerPlayer p,ContractInstance i){
+        CompoundTag persistent=p.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        return persistent.hasUUID(REPLACED)&&i.id().equals(persistent.getUUID(REPLACED));
+    }
+    private static boolean holdsProof(ServerPlayer p,ContractInstance i){
+        return tokenSlot(p,i.id(),"proof")>=0||match(p.containerMenu.getCarried(),i.id(),"proof")||p.containerMenu.slots.stream().anyMatch(slot->match(slot.getItem(),i.id(),"proof"));
+    }
+    /** A dropped proof can despawn, burn or fall out of the world. The kills are on record, so its owner gets one more
+     * at the marked site: once a contract, never while the dropped one still lies there, and only into the inventory.
+     * The receipt is kept with that inventory, as rewards are, so neither can be saved without the other. */
+    private static void replaceProof(ServerPlayer p,ContractInstance i){
+        var site=encounterSite(i);
+        if(site==null||!i.allDefeated()||!at(p,site.target(),site.step().radius())||proofReplaced(p,i)||holdsProof(p,i)||p.serverLevel().getEntity(proofId(i))!=null)return;
+        if(!grant(p,token(i,"proof"))){p.displayClientMessage(Component.literal("Make room for the contract's proof."),true);return;}
+        CompoundTag entityData=p.getPersistentData(),persistent=entityData.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        persistent.putUUID(REPLACED,i.id());entityData.put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG,persistent);
+        p.sendSystemMessage(Component.literal("The first proof is gone. This is the only replacement for this contract."));
     }
     private static void resolveParticipant(ServerPlayer p,ContractStorage storage,ContractInstance instance){
         if(!(p.level() instanceof ServerLevel level))return;
@@ -176,29 +216,60 @@ public final class ContractService {
         var v=candidates.getFirst();var q=v.blockPosition();var bound=instance.bindCurrent(v.getUUID(),q.getX(),q.getY(),q.getZ());
         if(storage.journal().bind(instance,bound)){storage.setDirty();hud(p,bound);}
     }
+    private static UUID actorId(ContractInstance i,int n){return UUID.nameUUIDFromBytes((i.id()+":encounter:"+n).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     private static void spawn(ServerPlayer p,ContractStorage s,ContractInstance i,ContractInstance.ResolvedStep resolved){
-        if(!(p.level() instanceof ServerLevel level))return;
+        if(!(p.level() instanceof ServerLevel level)||level.getDifficulty()==Difficulty.PEACEFUL)return;
         var t=resolved.target();var step=resolved.step();var loc=ResourceLocation.tryParse(step.entity());
         if(loc==null||!BuiltInRegistries.ENTITY_TYPE.containsKey(loc))return;
         EntityType<?> type=BuiltInRegistries.ENTITY_TYPE.get(loc);List<Entity> entities=new ArrayList<>();
+        int reach=EncounterLayout.REACH;if(!level.hasChunksAt(t.x()-reach,t.z()-reach,t.x()+reach,t.z()+reach))return;
+        // Members that an interrupted earlier try left behind keep their places; nobody new is put on top of them.
+        List<BlockPos> taken=new ArrayList<>();
+        for(int n=0;n<step.count();n++){Entity there=level.getEntity(actorId(i,n));if(there!=null)taken.add(there.blockPosition());}
         for(int n=0;n<step.count();n++){
-            int x=t.x()+((n%4)-2)*3,z=t.z()+((n/4)-2)*3;
-            BlockPos column=new BlockPos(x,t.y(),z);if(!level.hasChunkAt(column))return;
-            int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
-            BlockPos pos=new BlockPos(x,y,z);
-            if(!level.getBlockState(pos).isAir()||!level.getBlockState(pos.above()).isAir())return;
+            int x=t.x()+EncounterLayout.dx(n),z=t.z()+EncounterLayout.dz(n);
             Entity e=type.create(level);if(!(e instanceof LivingEntity))return;
-            e.moveTo(x+.5,y,z+.5,0,0);if(!level.noCollision(e))return;
-            e.setUUID(UUID.nameUUIDFromBytes((i.id()+":encounter:"+n).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            e.setUUID(actorId(i,n));
             Entity existing=level.getEntity(e.getUUID());if(existing!=null){if(!existing.getPersistentData().hasUUID(TOKEN)||!i.id().equals(existing.getPersistentData().getUUID(TOKEN)))return;entities.add(existing);continue;}
+            if(!stand(level,e,x,z,taken)){
+                s.journal().nearer(i,NEARER).ifPresent(moved->{s.setDirty();p.sendSystemMessage(Component.literal("No dry ground here. The marked group is nearer to the way back."));hud(p,moved);});
+                return;
+            }
             e.getPersistentData().putUUID(TOKEN,i.id());e.setCustomName(Component.literal("Contract target"));e.setCustomNameVisible(true);
-            if(e instanceof Mob mob)mob.setPersistenceRequired();entities.add(e);
+            if(e instanceof Mob mob){
+                mob.setPersistenceRequired();
+                if(type.is(EntityTypeTags.UNDEAD)){
+                    // Daylight must not finish the job: any cap keeps the undead from burning. It never wears out or drops.
+                    ItemStack cap=new ItemStack(Items.LEATHER_HELMET);cap.set(DataComponents.UNBREAKABLE,new Unbreakable(false));
+                    mob.setItemSlot(EquipmentSlot.HEAD,cap);mob.setDropChance(EquipmentSlot.HEAD,0);
+                }
+            }
+            entities.add(e);
         }
         // All locations and actors validated before committing the exact group identity.
         var next=i.encounter(entities.stream().map(Entity::getUUID).toList());
         List<Entity> added=new ArrayList<>();
         for(Entity e:entities){if(level.getEntity(e.getUUID())==e)continue;if(!level.addFreshEntity(e)){added.forEach(Entity::discard);return;}added.add(e);}
         if(!s.journal().replace(i,next)){added.forEach(Entity::discard);return;}s.setDirty();hud(p,next);
+    }
+    /** Put the actor on the nearest dry, safe place to a wanted spot. Plants, snow and thin layers on natural ground are no obstacle. */
+    private static boolean stand(ServerLevel level,Entity e,int wantX,int wantZ,List<BlockPos> taken){
+        for(int[] o:NEAR){
+            int x=wantX+o[0],z=wantZ+o[1],y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+            BlockPos pos=new BlockPos(x,y,z);
+            if(y<=level.getMinBuildHeight()||!level.getWorldBorder().isWithinBounds(pos)||taken.stream().anyMatch(q->Math.abs(q.getX()-pos.getX())<2&&Math.abs(q.getZ()-pos.getZ())<2))continue;
+            var in=level.getBlockState(pos);var under=level.getBlockState(pos.below());
+            if(!in.getFluidState().isEmpty()||!level.getFluidState(pos.above()).isEmpty()||!under.getFluidState().isEmpty()||e.getType().isBlockDangerous(in)||e.getType().isBlockDangerous(under))continue;
+            var shape=in.getCollisionShape(level,pos);
+            e.moveTo(x+.5,y+(shape.isEmpty()?0:shape.max(Direction.Axis.Y)),z+.5,0,0);
+            if(!level.noCollision(e))continue;
+            taken.add(pos);return true;
+        }
+        return false;
+    }
+    /** A marked zombie that turns into a drowned would be a new entity that no contract knows. */
+    public static void onConversion(LivingConversionEvent.Pre event){
+        if(event.getEntity().getPersistentData().hasUUID(TOKEN))event.setCanceled(true);
     }
     /** Last marked group member drops exactly one tagged proof; ordinary unrelated mob deaths cannot advance. */
     public static void onDrops(LivingDropsEvent event){
@@ -209,7 +280,10 @@ public final class ContractService {
             ContractInstance next=i.defeat(entity.getUUID());if(next==i)return;
             if(storage.journal().replace(i,next)){
                 storage.setDirty();
-                if(next.allDefeated())event.getDrops().add(new ItemEntity(level,entity.getX(),entity.getY(),entity.getZ(),token(i,"proof")));
+                if(next.allDefeated()){
+                    ItemEntity proof=new ItemEntity(level,entity.getX(),entity.getY(),entity.getZ(),token(i,"proof"));
+                    proof.setUUID(proofId(i));event.getDrops().add(proof);
+                }
             }
             return;
         }

@@ -35,6 +35,8 @@ public final class ContractOffers {
         for(String key:role.offers()){
             ContractDefinition d=ContractData.current().contracts().get(key);
             if(d==null||!d.available(rank))continue;
+            // Peaceful removes every monster at once, so a marked group could never be defeated there.
+            if(level.getDifficulty()==net.minecraft.world.Difficulty.PEACEFUL&&d.steps().stream().anyMatch(step->step.action()==ContractDefinition.Action.SPAWN_ENCOUNTER))continue;
             Random random=new Random(level.getSeed()^origin.id().getMostSignificantBits()^origin.id().getLeastSignificantBits()^day^key.hashCode());
             Map<String,ContractInstance.Target> chosen=new HashMap<>();
             boolean valid=true;

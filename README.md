@@ -8,7 +8,7 @@ Dynamic Contracts is a data-driven villager contract system for Minecraft 1.21.1
 - Neighbor and regional courier: travel to predicted village locations and collect/deliver parcels there.
 - Supply expedition: deliver rank-scaled oak logs to a possible settlement location and establish a dispatch board and Dispatcher where no village or recorded post already exists.
 - Local checkpoint circuit and long-distance race.
-- Marked monster group and elite bounty: defeat the group, recover the contract-specific dropped proof, and return to the issuer.
+- Marked monster group and elite bounty: defeat the group, recover the contract-specific dropped proof, and return to the issuer. If there is no dry ground at the site, the site moves nearer to the way back. If the proof is lost, going back to the site gives one replacement per contract. Not offered in Peaceful.
 
 Rank starts at 1, rises every three completed contracts to 5, and controls available offers, target ranges, cargo, group size and payouts. One contract can be active at a time. Rewards wait for inventory space instead of being thrown onto the ground. Accepted plans are snapshots rather than recreated from the current datapack after reload.
 
