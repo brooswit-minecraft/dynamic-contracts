@@ -29,9 +29,9 @@ import java.util.*;
 import static io.github.brooswitminecraft.couriercraft.contracts.ContractDefinition.Action;
 
 public final class ContractService {
-    private static final String TOKEN="DynamicContractsId", KIND="DynamicContractsKind", CLAIMED="DynamicContractsRewards";
+    private static final String TOKEN="DynamicContractsId", KIND="DynamicContractsKind", CLAIMED="DynamicContractsRewards", REPLACED="DynamicContractsProofReplaced";
     /** Columns around a wanted spot, nearest first. */
-    private static final int SEARCH=16,NEARER=32;
+    private static final int SEARCH=EncounterLayout.SEARCH,NEARER=32;
     private static final List<int[]> NEAR=new ArrayList<>();
     static{
         for(int x=-SEARCH;x<=SEARCH;x++)for(int z=-SEARCH;z<=SEARCH;z++)NEAR.add(new int[]{x,z});
@@ -106,7 +106,10 @@ public final class ContractService {
             }
             case GIVE_PARCEL,RETURN_PROOF->{
                 String kind=step.action()==Action.GIVE_PARCEL?"parcel":"proof";int slot=tokenSlot(p,i.id(),kind);
-                if(slot<0){p.sendSystemMessage(Component.literal("Bring the contract's "+kind+"."));return true;}
+                if(slot<0){
+                    var site=step.action()==Action.RETURN_PROOF&&!proofReplaced(p,i)?encounterSite(i):null;
+                    p.sendSystemMessage(Component.literal("Bring the contract's "+kind+"."+(site==null?"":" If it is gone for good, go back to the marked site at "+site.target().x()+", "+site.target().z()+". You can get one replacement there.")));return true;
+                }
                 p.getInventory().getItem(slot).shrink(1);p.getInventory().setChanged();
             }
             case RESOURCE_TURN_IN->{
@@ -161,7 +164,10 @@ public final class ContractService {
         var resolved=i.current();var step=resolved.step();var t=resolved.target();
         switch(step.action()){
             case REACH,CHECKPOINT->{if(at(p,t,step.radius()))next(p,s,i,i.advance());}
-            case TAKE_PARCEL,GIVE_PARCEL,RETURN_PROOF->{if(t.participant()==null&&at(p,t,step.radius()))resolveParticipant(p,s,i);}
+            case TAKE_PARCEL,GIVE_PARCEL,RETURN_PROOF->{
+                if(step.action()==Action.RETURN_PROOF)replaceProof(p,i);
+                if(t.participant()==null&&at(p,t,step.radius()))resolveParticipant(p,s,i);
+            }
             case REWARD->next(p,s,i,i.advance());
             case RESOURCE_TURN_IN->{if(t.participant()==null&&at(p,t,step.radius())&&takeResources(p,step.item(),step.count()))next(p,s,i,i.advance());}
             case DEFEAT_GROUP->{if(i.allDefeated())next(p,s,i,i.advance());}
@@ -174,6 +180,28 @@ public final class ContractService {
             case SPAWN_ENCOUNTER->{if(at(p,t,step.radius()))spawn(p,s,i,resolved);}
             default->{}
         }
+    }
+    private static UUID proofId(ContractInstance i){return UUID.nameUUIDFromBytes((i.id()+":proof").getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    private static ContractInstance.ResolvedStep encounterSite(ContractInstance i){
+        return i.steps().stream().filter(r->r.step().action()==Action.SPAWN_ENCOUNTER).findFirst().orElse(null);
+    }
+    private static boolean proofReplaced(ServerPlayer p,ContractInstance i){
+        CompoundTag persistent=p.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        return persistent.hasUUID(REPLACED)&&i.id().equals(persistent.getUUID(REPLACED));
+    }
+    private static boolean holdsProof(ServerPlayer p,ContractInstance i){
+        return tokenSlot(p,i.id(),"proof")>=0||match(p.containerMenu.getCarried(),i.id(),"proof")||p.containerMenu.slots.stream().anyMatch(slot->match(slot.getItem(),i.id(),"proof"));
+    }
+    /** A dropped proof can despawn, burn or fall out of the world. The kills are on record, so its owner gets one more
+     * at the marked site: once a contract, never while the dropped one still lies there, and only into the inventory.
+     * The receipt is kept with that inventory, as rewards are, so neither can be saved without the other. */
+    private static void replaceProof(ServerPlayer p,ContractInstance i){
+        var site=encounterSite(i);
+        if(site==null||!i.allDefeated()||!at(p,site.target(),site.step().radius())||proofReplaced(p,i)||holdsProof(p,i)||p.serverLevel().getEntity(proofId(i))!=null)return;
+        if(!grant(p,token(i,"proof"))){p.displayClientMessage(Component.literal("Make room for the contract's proof."),true);return;}
+        CompoundTag entityData=p.getPersistentData(),persistent=entityData.getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG);
+        persistent.putUUID(REPLACED,i.id());entityData.put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG,persistent);
+        p.sendSystemMessage(Component.literal("The first proof is gone. This is the only replacement for this contract."));
     }
     private static void resolveParticipant(ServerPlayer p,ContractStorage storage,ContractInstance instance){
         if(!(p.level() instanceof ServerLevel level))return;
@@ -188,17 +216,20 @@ public final class ContractService {
         var v=candidates.getFirst();var q=v.blockPosition();var bound=instance.bindCurrent(v.getUUID(),q.getX(),q.getY(),q.getZ());
         if(storage.journal().bind(instance,bound)){storage.setDirty();hud(p,bound);}
     }
+    private static UUID actorId(ContractInstance i,int n){return UUID.nameUUIDFromBytes((i.id()+":encounter:"+n).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     private static void spawn(ServerPlayer p,ContractStorage s,ContractInstance i,ContractInstance.ResolvedStep resolved){
         if(!(p.level() instanceof ServerLevel level)||level.getDifficulty()==Difficulty.PEACEFUL)return;
         var t=resolved.target();var step=resolved.step();var loc=ResourceLocation.tryParse(step.entity());
         if(loc==null||!BuiltInRegistries.ENTITY_TYPE.containsKey(loc))return;
         EntityType<?> type=BuiltInRegistries.ENTITY_TYPE.get(loc);List<Entity> entities=new ArrayList<>();
-        int reach=SEARCH+6;if(!level.hasChunksAt(t.x()-reach,t.z()-reach,t.x()+reach,t.z()+reach))return;
+        int reach=EncounterLayout.REACH;if(!level.hasChunksAt(t.x()-reach,t.z()-reach,t.x()+reach,t.z()+reach))return;
+        // Members that an interrupted earlier try left behind keep their places; nobody new is put on top of them.
         List<BlockPos> taken=new ArrayList<>();
+        for(int n=0;n<step.count();n++){Entity there=level.getEntity(actorId(i,n));if(there!=null)taken.add(there.blockPosition());}
         for(int n=0;n<step.count();n++){
-            int x=t.x()+((n%4)-2)*3,z=t.z()+((n/4)-2)*3;
+            int x=t.x()+EncounterLayout.dx(n),z=t.z()+EncounterLayout.dz(n);
             Entity e=type.create(level);if(!(e instanceof LivingEntity))return;
-            e.setUUID(UUID.nameUUIDFromBytes((i.id()+":encounter:"+n).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            e.setUUID(actorId(i,n));
             Entity existing=level.getEntity(e.getUUID());if(existing!=null){if(!existing.getPersistentData().hasUUID(TOKEN)||!i.id().equals(existing.getPersistentData().getUUID(TOKEN)))return;entities.add(existing);continue;}
             if(!stand(level,e,x,z,taken)){
                 s.journal().nearer(i,NEARER).ifPresent(moved->{s.setDirty();p.sendSystemMessage(Component.literal("No dry ground here. The marked group is nearer to the way back."));hud(p,moved);});
@@ -249,7 +280,10 @@ public final class ContractService {
             ContractInstance next=i.defeat(entity.getUUID());if(next==i)return;
             if(storage.journal().replace(i,next)){
                 storage.setDirty();
-                if(next.allDefeated())event.getDrops().add(new ItemEntity(level,entity.getX(),entity.getY(),entity.getZ(),token(i,"proof")));
+                if(next.allDefeated()){
+                    ItemEntity proof=new ItemEntity(level,entity.getX(),entity.getY(),entity.getZ(),token(i,"proof"));
+                    proof.setUUID(proofId(i));event.getDrops().add(proof);
+                }
             }
             return;
         }

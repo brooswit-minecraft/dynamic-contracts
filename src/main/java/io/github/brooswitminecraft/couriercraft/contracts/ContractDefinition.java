@@ -29,8 +29,8 @@ public record ContractDefinition(String id, String title, String description, in
             item = item == null ? "" : item; entity = entity == null ? "" : entity;
             if (radius < 1 || radius > 64 || count < 0 || count > 4096 || description.isBlank() || description.length() > 160)
                 throw new IllegalArgumentException("Invalid step bounds");
-            if (action == Action.SPAWN_ENCOUNTER && (entity.isBlank() || count < 1 || count > 16))
-                throw new IllegalArgumentException("Encounter requires 1..16 entities");
+            if (action == Action.SPAWN_ENCOUNTER && (entity.isBlank() || count < 1 || count > EncounterLayout.MAX_GROUP))
+                throw new IllegalArgumentException("Encounter requires 1.." + EncounterLayout.MAX_GROUP + " entities");
             if (action == Action.RESOURCE_TURN_IN && (item.isBlank() || count < 1))
                 throw new IllegalArgumentException("Resource turn-in requires an item and count");
         }

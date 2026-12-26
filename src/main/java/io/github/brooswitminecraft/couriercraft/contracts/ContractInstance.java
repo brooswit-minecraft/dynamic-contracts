@@ -74,7 +74,7 @@ public record ContractInstance(UUID id, UUID player, String definition, String t
             if(prev!=null&&step.action()!=Action.REWARD)distance+=Math.hypot((double)target.x()-prev.x(),(double)target.z()-prev.z());
             int count=step.count();
             if(step.action()==Action.RESOURCE_TURN_IN)count=Math.min(4096,count*rank);
-            if(step.action()==Action.SPAWN_ENCOUNTER&&count>1)count=Math.min(16,count+rank-1);
+            if(step.action()==Action.SPAWN_ENCOUNTER&&count>1)count=Math.min(EncounterLayout.MAX_GROUP,count+rank-1);
             if(count!=step.count())step=new ContractDefinition.Step(step.action(),step.target(),step.item(),count,step.entity(),step.radius(),step.description());
             steps.add(new ResolvedStep(step,target));prev=target;
         }

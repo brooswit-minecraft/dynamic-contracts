@@ -42,6 +42,16 @@ class ContractFoundationTest {
   var last=journal.nearer(moved,500).orElseThrow();assertEquals(0,last.current().target().x());assertTrue(journal.nearer(last,50).isEmpty());
   assertThrows(IllegalStateException.class,()->last.encounter(List.of(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID())).nearer(32));
  }
+ @Test void loadedLandCoversTheWholeSearchOfTheLargestGroup(){
+  assertDoesNotThrow(()->new ContractDefinition.Step(ContractDefinition.Action.SPAWN_ENCOUNTER,"site","",EncounterLayout.MAX_GROUP,"minecraft:zombie",16,"Approach"));
+  assertThrows(IllegalArgumentException.class,()->new ContractDefinition.Step(ContractDefinition.Action.SPAWN_ENCOUNTER,"site","",EncounterLayout.MAX_GROUP+1,"minecraft:zombie",16,"Approach"));
+  Set<List<Integer>> spots=new HashSet<>();
+  for(int n=0;n<EncounterLayout.MAX_GROUP;n++){
+   spots.add(List.of(EncounterLayout.dx(n),EncounterLayout.dz(n)));
+   for(int d:new int[]{EncounterLayout.dx(n),EncounterLayout.dz(n)})assertTrue(Math.abs(d)+EncounterLayout.SEARCH<EncounterLayout.REACH,"member "+n+" can be put beyond the loaded land");
+  }
+  assertEquals(EncounterLayout.MAX_GROUP,spots.size());
+ }
  @Test void deterministicTieExpiryAndOneScorePerCompletion() throws Exception {
   var d=ContractCatalog.parseContract("race",Files.newBufferedReader(Path.of("src/main/resources/data/dynamiccontracts/dynamic_contracts/contracts/local_circuit.json")));
   var target=new ContractInstance.Target("minecraft:overworld",0,64,0,null,0,0);var map=Map.of("source",target,"p1",target,"p2",target,"p3",target);
