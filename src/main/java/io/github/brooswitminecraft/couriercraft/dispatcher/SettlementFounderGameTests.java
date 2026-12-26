@@ -5,7 +5,9 @@ import io.github.brooswitminecraft.couriercraft.CourierCraftMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.level.block.Blocks;
@@ -231,6 +233,32 @@ public final class SettlementFounderGameTests {
         helper.assertTrue(helper.getBlockState(ANCHOR) == snow && helper.getBlockState(ANCHOR.above()).is(Blocks.OAK_LEAVES),
                 "looking for a surface must not change the land");
         helper.succeed();
+    }
+
+    /** The post's one Dispatcher keeps its job from the first tick on, also before it has found its board, and through a save. */
+    @GameTest(templateNamespace = "dynamicvehicles", template = "settlement_test", timeoutTicks = 200)
+    public static void theFoundedDispatcherNeverLosesItsJob(GameTestHelper helper) {
+        prepareFlatGround(helper);
+        BlockPos absoluteAnchor = helper.absolutePos(ANCHOR);
+        ServerPlayer player = GameTestMockPlayers.create(helper);
+        int[] region = freshDestinationRegion(helper);
+        DeliveryContract contract = new DeliveryContract(
+                player.getUUID(), UUID.randomUUID(), "minecraft:overworld", region[0], region[1],
+                absoluteAnchor.getX(), absoluteAnchor.getY(), absoluteAnchor.getZ(),
+                0.0D, 0.0D, 0L, 1L);
+        helper.assertTrue(SettlementFounder.onArrival(player, contract, DeliveryContractStorage.of(helper.getLevel().getServer())),
+                "arrival over a prepared flat surface should complete immediately");
+        List<Villager> villagers = helper.getLevel().getEntitiesOfClass(Villager.class, new AABB(absoluteAnchor.above()));
+        helper.assertTrue(villagers.size() == 1, "expected exactly one villager, found " + villagers.size());
+        Villager dispatcher = villagers.get(0);
+        helper.startSequence().thenExecuteFor(100, () -> helper.assertTrue(
+                dispatcher.isAlive() && dispatcher.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(),
+                "the Dispatcher lost its job")).thenExecute(() -> {
+            Villager loaded = EntityType.VILLAGER.create(helper.getLevel());
+            loaded.load(dispatcher.saveWithoutId(new CompoundTag()));
+            helper.assertTrue(loaded.getUUID().equals(dispatcher.getUUID()) && loaded.getVillagerXp() == dispatcher.getVillagerXp()
+                    && loaded.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(), "the Dispatcher changed in a save");
+        }).thenSucceed();
     }
 
     /**

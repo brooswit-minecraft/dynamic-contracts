@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.couriercraft.dispatcher;
 
+import io.github.brooswitminecraft.couriercraft.CourierCraftMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -88,7 +89,12 @@ public final class SettlementFounder {
         if (villager != null) {
             villager.moveTo(boardPos.getX() + 0.5D, boardPos.getY() + 1.0D, boardPos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
             villager.setVillagerData(villager.getVillagerData().setProfession(DispatcherProfession.DISPATCHER.get()));
-            level.addFreshEntity(villager);
+            // A villager without experience drops a profession it has no workplace for on its first tick, and is
+            // jobless until it has found the board and walked back to it. One point keeps the job, as after a trade.
+            villager.setVillagerXp(1);
+        }
+        if (villager == null || !level.addFreshEntity(villager)) {
+            CourierCraftMod.LOGGER.warn("The new post at {} has no Dispatcher: the game refused the villager. Its Dispatch Board works without one", boardPos);
         }
         // A short, server-visible fireworks burst is intentionally tied to the same durable claim.
         level.sendParticles(ParticleTypes.FIREWORK, boardPos.getX() + 0.5D, boardPos.getY() + 2.0D, boardPos.getZ() + 0.5D,
