@@ -1,0 +1,8 @@
+{
+  "profession": "minecraft:fisherman",
+  "offers": [
+    "dynamiccontracts:local_courier",
+    "dynamiccontracts:neighbor_courier"
+  ],
+  "title": "River Courier"
+}

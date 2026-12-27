@@ -1,0 +1,10 @@
+{
+  "title": "Archivist",
+  "profession": "minecraft:librarian",
+  "job_site": "minecraft:lectern",
+  "offers": [
+    "dynamiccontracts:local_courier",
+    "dynamiccontracts:regional_courier",
+    "dynamiccontracts:regional_race"
+  ]
+}

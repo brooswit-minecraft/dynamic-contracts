@@ -1,0 +1,8 @@
+{
+  "profession": "minecraft:farmer",
+  "offers": [
+    "dynamiccontracts:local_courier",
+    "dynamiccontracts:supply_post"
+  ],
+  "title": "Farm Supplier"
+}

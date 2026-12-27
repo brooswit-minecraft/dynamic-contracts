@@ -1,0 +1,33 @@
+modLoader="javafml" #mandatory
+loaderVersion="${loader_version_range}" #mandatory
+
+license="${mod_license}"
+
+[[mods]] #mandatory
+modId="${mod_id}" #mandatory
+version="${mod_version}" #mandatory
+displayName="${mod_name}" #mandatory
+authors="brooswit"
+description='''Data-driven contracts: deliveries, races, bounties, settlement supply, and villager roles.'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# This replacement owns the same persistent registry and Java package names.
+[[dependencies.${mod_id}]]
+    modId="couriercraft"
+    type="incompatible"
+    versionRange="[0,)"
+    ordering="NONE"
+    side="BOTH"

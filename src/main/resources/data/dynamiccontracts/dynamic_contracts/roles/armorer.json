@@ -1,0 +1,8 @@
+{
+  "profession": "minecraft:armorer",
+  "offers": [
+    "dynamiccontracts:bounty",
+    "dynamiccontracts:elite_bounty"
+  ],
+  "title": "Bounty Broker"
+}
