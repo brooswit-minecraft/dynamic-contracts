@@ -1,0 +1,29 @@
+name: Private release tag preflight
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: contracts-tag-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository == 'brooswit-minecraft/dynamic-contracts-private' && github.repository_id == '1510580643' && github.event.repository.private && github.event.created && !github.event.deleted && !github.event.forced && github.actor == 'brooswit' && github.triggering_actor == 'brooswit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify exact approved private tag against main and dispatch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc|experimental)\.[1-9][0-9]*)?$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private and (.id == 1510580643)')" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type')" = commit
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh workflow run private-release-build.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG" -f expected_sha="$GITHUB_SHA" -f preflight_run="$GITHUB_RUN_ID"

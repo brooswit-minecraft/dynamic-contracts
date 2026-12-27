@@ -1,0 +1,80 @@
+name: Private validated release build
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+      expected_sha:
+        type: string
+        required: true
+      preflight_run:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: contracts-release-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  release-build:
+    if: github.repository == 'brooswit-minecraft/dynamic-contracts-private' && github.repository_id == '1510580643' && github.event.repository.private && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: [dynamic-contracts-private-build-1510580643]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify main and exact approved tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PREFLIGHT_RUN: ${{ inputs.preflight_run }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc|experimental)\.[1-9][0-9]*)?$ && "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$PREFLIGHT_RUN" =~ ^[0-9]+$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git cat-file -t "refs/tags/$TAG")" = commit
+          test "$(git rev-parse "refs/tags/$TAG")" = "$EXPECTED_SHA"
+          test ! -S /run/docker.sock
+          test ! -S /run/containerd/containerd.sock
+          java -version
+      - name: Build exact release and run tests
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts
+          python3 scripts/check_neoforge_floor.py
+          ./gradlew clean build -Pmod_version="${TAG#v}" --no-daemon
+          ./gradlew runGameTestServer -Pmod_version="${TAG#v}" --no-daemon 2>&1 | tee gametest.log
+          python3 scripts/check_gametest_count.py gametest.log
+      - name: Produce immutable asset and receipt
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          PREFLIGHT_RUN: ${{ inputs.preflight_run }}
+        run: |
+          set -euo pipefail
+          mkdir release-output
+          filename="dynamiccontracts-${TAG#v}.jar"
+          cp "build/libs/$filename" "release-output/$filename"
+          cd release-output
+          sha256sum "$filename" > "$filename.sha256"
+          python3 - "$filename" <<'PY'
+          import os,sys,json,hashlib,pathlib
+          f=sys.argv[1]
+          b=dict(schema=2,source_sha=os.environ['GITHUB_SHA'],tag=os.environ['TAG'],filename=f,sha256=hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest(),run_id=int(os.environ['GITHUB_RUN_ID']),run_attempt=int(os.environ['GITHUB_RUN_ATTEMPT']),preflight_run=int(os.environ['PREFLIGHT_RUN']))
+          pathlib.Path('build.json').write_text(json.dumps(b)+'\n')
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: validated-release
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 7

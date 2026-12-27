@@ -10,16 +10,24 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: github.repository_id == '1510580643' && github.event.repository.private
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON('["dynamic-contracts-private-build-1510580643"]') || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
+        if: github.event_name == 'pull_request'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+
+      - name: Verify local JDK 21
+        if: github.event_name == 'push'
+        run: java -version
 
       - name: Test release scripts
         run: python3 -m unittest discover -s scripts
@@ -45,13 +53,14 @@ jobs:
           python3 scripts/check_gametest_count.py gametest.log
 
       - name: Upload mod jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: dynamic-contracts
           path: build/libs/*.jar
           if-no-files-found: error
 
   release-gate:
+    if: github.repository_id == '1510580643' && github.event.repository.private && github.event_name == 'pull_request'
     uses: brooswit-factory/release-gate/.github/workflows/gate.yml@v1
     with:
       gated-paths: '["^src/"]'
