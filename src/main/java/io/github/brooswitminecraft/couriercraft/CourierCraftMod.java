@@ -14,6 +14,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 
+import io.github.brooswitminecraft.couriercraft.dispatcher.BoardOpenings;
 import io.github.brooswitminecraft.couriercraft.dispatcher.ContractHudOverlay;
 import io.github.brooswitminecraft.couriercraft.dispatcher.ContractTickHandler;
 import io.github.brooswitminecraft.couriercraft.dispatcher.ContractWaypointOverlay;
@@ -29,6 +30,8 @@ import io.github.brooswitminecraft.couriercraft.dispatcher.DispatcherPoiTypes;
 import io.github.brooswitminecraft.couriercraft.dispatcher.DispatcherProfession;
 import io.github.brooswitminecraft.couriercraft.dispatcher.LegacyConfigMigration;
 import io.github.brooswitminecraft.couriercraft.dispatcher.PillagerAmbushHandler;
+import io.github.brooswitminecraft.couriercraft.dispatcher.VillagePlacementService;
+import io.github.brooswitminecraft.couriercraft.dispatcher.VillageSitePost;
 
 /**
  * Entry point for Courier Craft: the Dispatcher villager and its delivery-contract gameplay,
@@ -70,6 +73,7 @@ public class CourierCraftMod {
         DispatcherPoiTypes.POI_TYPES.register(modEventBus);
         DispatcherProfession.PROFESSIONS.register(modEventBus);
         DispatcherOfferMenus.MENUS.register(modEventBus);
+        VillageSitePost.FEATURES.register(modEventBus);
         io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.MENUS.register(modEventBus);
 
         modEventBus.addListener(this::addCreative);
@@ -85,6 +89,16 @@ public class CourierCraftMod {
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(PillagerAmbushHandler::onEntityJoinLevel);
         NeoForge.EVENT_BUS.addListener(PillagerAmbushHandler::onEntityLeaveLevel);
+        NeoForge.EVENT_BUS.addListener(VillagePlacementService::onLevelLoad);
+        NeoForge.EVENT_BUS.addListener(VillagePlacementService::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(VillagePlacementService::onServerAboutToStart);
+        NeoForge.EVENT_BUS.addListener(BoardOpenings::onServerTick);
+        NeoForge.EVENT_BUS.addListener(BoardOpenings::onPlayerLoggedOut);
+        // Openings first: then nobody waits for the search when it ends.
+        NeoForge.EVENT_BUS.addListener(BoardOpenings::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(VillagePlacementService::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(BoardOpenings::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(VillagePlacementService::onServerStopped);
 
         LOGGER.info("Dynamic Contracts loaded");
     }

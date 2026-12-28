@@ -29,6 +29,29 @@ class RuntimeEvidenceError(ValueError):
 REQUIRED_TEST_METHODS = (
     "legacyRegistryNamesStillResolveAfterTheSplit",
     "preSplitSavedContractNbtLoadsThroughTheRelocatedStorage",
+    # Jobs to another village: whose place it is, that it never changes, one full delivery, jobs accepted
+    # before, and what opening a board costs.
+    "aRankLeadsToItsOwnRingAndSkipsOcean",
+    "onlyOceanPassesTheTurnOn",
+    "aDestinationNeverChanges",
+    "everybodyInARegionSharesARoute",
+    "aWalkingVillagerKeepsItsPlaces",
+    "aPlaceWithoutAVillageIsADestinationToo",
+    "aJobToAGeneratedVillageIsDeliveredAndPaidOnce",
+    "aJobAcceptedToAnEmptyPlaceBeforeStaysAsItWas",
+    "aNewBoardOpensWithoutHoldingUpTheServer",
+    "anOpeningEndsWithThePlayerWhoWaitsForIt",
+    "openingABoardAgainExaminesNothing",
+    "boardsClickedThroughLeaveNoSearchBehind",
+    "theVillageSearchHasALimitAndAnEnd",
+    "aBoardThatCouldNotFinishSaysSo",
+    "aFailedLookIsTriedAgainAtTheNextOpening",
+    "manyPlayersAtNewBoardsWaitTheirTurn",
+    "aStoppedServerLeavesNoSearchBehind",
+    "aHeldLookIsLeftWithTheLastReader",
+    # The post at a site without a village: which sites get one and that it stays the only one, and a job to it.
+    "everyEmptySiteOnNewLandGetsOnePost",
+    "aJobToAnEmptySiteIsDeliveredToTheVillagerThere",
 )
 
 
@@ -48,7 +71,7 @@ def verify_runtime_log(log_text):
         raise RuntimeEvidenceError("zero GameTests ran -- the server likely never registered any")
     missing = [name for name in REQUIRED_TEST_METHODS if name not in log_text]
     if missing:
-        raise RuntimeEvidenceError(f"required upgrade-compatibility test(s) never ran: {', '.join(missing)}")
+        raise RuntimeEvidenceError(f"required named test(s) never ran: {', '.join(missing)}")
     return count
 
 
@@ -59,7 +82,7 @@ def main(argv):
         passed = verify_runtime_log(Path(argv[1]).read_text())
     except (OSError, RuntimeEvidenceError) as error:
         raise SystemExit(f"GameTest count guard failed: {error}") from error
-    print(f"GameTest count guard passed: {passed} required cases, including both named upgrade-compatibility tests")
+    print(f"GameTest count guard passed: {passed} required cases, including every named one")
 
 
 if __name__ == "__main__":

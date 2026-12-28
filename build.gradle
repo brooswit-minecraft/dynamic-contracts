@@ -21,6 +21,10 @@ sourceSets.main.resources {
     exclude("src/generated/**/.cache")
 }
 
+// Data for development runs only, never in the jar: the GameTest server's flat world gets a second
+// dimension with ordinary terrain and biomes, which the village tests need.
+sourceSets { gametest {} }
+
 repositories { mavenCentral() }
 
 base {
@@ -86,6 +90,7 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            sourceSet(sourceSets.gametest)
         }
     }
 }

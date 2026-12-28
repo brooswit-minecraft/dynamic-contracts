@@ -10,9 +10,13 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.phys.AABB;
 import java.util.*;
+import java.util.function.Function;
 
 public final class ContractOffers {
-    public record Origin(UUID id,BlockPos pos,String profession){}
+    /** @param home where the villager or board belongs; {@code pos} is where it is at the moment */
+    public record Origin(UUID id,BlockPos pos,String profession,BlockPos home){
+        public Origin(UUID id,BlockPos pos,String profession){this(id,pos,profession,pos);}
+    }
     public record Offer(ContractInstance plan,double distance,String description,long duration){}
     private ContractOffers(){}
     public static Optional<ContractCatalog.Role> role(Villager villager,ServerLevel level){
@@ -28,7 +32,27 @@ public final class ContractOffers {
         var role=matches.stream().filter(r->r.jobSite().isEmpty()==first.jobSite().isEmpty()&&r.id().equals(prior)).findFirst().orElse(first);
         data.putString(key,role.id());return Optional.of(role);
     }
+    /** A villager without a workplace that is farther than this from where it was at home has moved. */
+    static final int HOME_RANGE=128;
+    /**
+     * Where a villager belongs, so that its places don't change while it walks about: its workplace. One that has none
+     * keeps its last workplace, or else the spot where it was first asked, until it has been taken somewhere else.
+     */
+    public static BlockPos home(Villager villager,ServerLevel level){
+        String key="DynamicContractsHome",dimension=level.dimension().location().toString();
+        var saved=villager.getPersistentData().getCompound(key);
+        BlockPos here=villager.blockPosition(),last=saved.getString("Dimension").equals(dimension)?BlockPos.of(saved.getLong("Pos")):null;
+        BlockPos home=villager.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(site->site.dimension().equals(level.dimension()))
+            .map(net.minecraft.core.GlobalPos::pos).orElse(last!=null&&Math.hypot(last.getX()-here.getX(),last.getZ()-here.getZ())<=HOME_RANGE?last:here);
+        saved.putString("Dimension",dimension);saved.putLong("Pos",home.asLong());villager.getPersistentData().put(key,saved);
+        return home;
+    }
+    /** Waits for whatever isn't known about a place yet; a board opens through {@link BoardOpenings}, which doesn't. */
     public static List<Offer> generate(ServerPlayer player,ServerLevel level,Origin origin,ContractCatalog.Role role){
+        return generate(player,level,origin,role,place->VillagePlacementService.ground(level,place));
+    }
+    /** @param ground what a predicted village place stands on; asked about one place after the other until one is land */
+    public static List<Offer> generate(ServerPlayer player,ServerLevel level,Origin origin,ContractCatalog.Role role,Function<PredictedVillage,VillagePlacementService.Ground> ground){
         int rank=ContractStorage.of(player.server).journal().rank(player.getUUID());
         List<Offer> result=new ArrayList<>();
         long now=player.server.overworld().getGameTime(),day=now/24000;
@@ -41,7 +65,7 @@ public final class ContractOffers {
             Map<String,ContractInstance.Target> chosen=new HashMap<>();
             boolean valid=true;
             for(var e:d.selectors().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()){
-                var target=select(player,level,origin,e.getValue(),rank,random,chosen.values());
+                var target=select(player,level,origin,e.getValue(),rank,random,chosen.values(),ground);
                 if(target==null){valid=false;break;}chosen.put(e.getKey(),target);
             }
             if(!valid)continue;
@@ -54,7 +78,7 @@ public final class ContractOffers {
         return new ContractInstance.Target(level.dimension().location().toString(),p.getX(),p.getY(),p.getZ(),id,regionX,regionZ);
     }
     private static ContractInstance.Target select(ServerPlayer player,ServerLevel level,Origin origin,ContractDefinition.Selector s,
-            int rank,Random random,Collection<ContractInstance.Target> used){
+            int rank,Random random,Collection<ContractInstance.Target> used,Function<PredictedVillage,VillagePlacementService.Ground> ground){
         BlockPos pos=origin.pos();
         int lo=s.minDistance(),hi=Math.max(lo,s.maxDistance());
         return switch(s.kind()){
@@ -69,18 +93,32 @@ public final class ContractOffers {
                 if(villagers.isEmpty())yield null;
                 var v=villagers.get(random.nextInt(villagers.size()));yield point(level,v.blockPosition(),v.getUUID(),0,0);
             }
-            case NEIGHBOR_VILLAGE,OTHER_VILLAGE,POTENTIAL_SETTLEMENT->{
-                int rings=s.kind()==ContractDefinition.Selection.NEIGHBOR_VILLAGE?1:Math.min(5,rank+1);
-                var candidates=VillagePlacementService.findPredictedVillages(level,pos,rings,32,random.nextLong());
+            // The rank is the range: exactly that ring of places, so the selector's distances don't count here. Whoever asks
+            // in a region, whenever, gets the first place in that region's own order that isn't ocean. Whether a village stands there,
+            // or anything exists there yet, is never asked. A second one in the same contract gets the next.
+            case NEIGHBOR_VILLAGE,OTHER_VILLAGE->{
+                ContractInstance.Target found=null;
+                for(var v:VillagePlacementService.sitesInRing(level,origin.home(),rank)){
+                    var q=v.targetBlockPos();var region=v.identity().region();
+                    if(used.stream().anyMatch(t->t.x()==q.getX()&&t.z()==q.getZ()))continue;
+                    var stands=ground.apply(v);
+                    if(stands==VillagePlacementService.Ground.OCEAN)continue;
+                    // A place that can't be told keeps its turn: the next one would be another destination than tomorrow's.
+                    if(stands==VillagePlacementService.Ground.LAND)
+                        found=new ContractInstance.Target(level.dimension().location().toString(),q.getX(),q.getY(),q.getZ(),null,region.x(),region.z(),s.profession());
+                    break;
+                }
+                yield found;
+            }
+            case POTENTIAL_SETTLEMENT->{
+                var candidates=VillagePlacementService.findPredictedVillages(level,pos,Math.min(5,rank+1),32,random.nextLong());
                 ContractInstance.Target found=null;
                 for(var v:candidates){
-                    if(s.kind()==ContractDefinition.Selection.OTHER_VILLAGE&&v.ring()<2)continue;
                     if(v.approxDistance()<lo||(hi>0&&v.approxDistance()>hi*(double)rank))continue;
                     var q=v.targetBlockPos();var region=v.identity().region();
                     if(used.stream().anyMatch(t->t.x()==q.getX()&&t.z()==q.getZ()))continue;
-                    if(s.kind()==ContractDefinition.Selection.POTENTIAL_SETTLEMENT&&
-                       (DeliveryContractStorage.of(player.server).hasFoundedSettlement(level.dimension().location()+":"+region.x()+":"+region.z())||
-                        SettlementFounder.existingPostOrVillage(level,q)))continue;
+                    if(DeliveryContractStorage.of(player.server).hasFoundedSettlement(level.dimension().location()+":"+region.x()+":"+region.z())||
+                        SettlementFounder.existingPostOrVillage(level,q))continue;
                     found=new ContractInstance.Target(level.dimension().location().toString(),q.getX(),q.getY(),q.getZ(),null,region.x(),region.z(),s.profession());break;
                 }
                 yield found;

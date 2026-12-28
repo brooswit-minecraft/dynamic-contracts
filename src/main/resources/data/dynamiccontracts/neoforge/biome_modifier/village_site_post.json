@@ -1,0 +1,8 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": {
+    "type": "neoforge:any"
+  },
+  "features": "dynamiccontracts:village_site_post",
+  "step": "top_layer_modification"
+}

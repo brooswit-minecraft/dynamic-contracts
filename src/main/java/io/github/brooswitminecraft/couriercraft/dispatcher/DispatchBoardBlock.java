@@ -1,7 +1,6 @@
 package io.github.brooswitminecraft.couriercraft.dispatcher;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -14,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
 import java.util.UUID;
 
 
@@ -61,14 +59,11 @@ public final class DispatchBoardBlock extends Block implements EntityBlock {
 
         UUID boardId=boardEntity.getOrCreateBoardId();
         if(io.github.brooswitminecraft.couriercraft.contracts.ContractService.interact(serverPlayer,boardId,pos))return InteractionResult.CONSUME;
-        boolean active=DeliveryContracts.hasActive(serverPlayer);
-        if(active)serverPlayer.sendSystemMessage(Component.translatable("message.dynamicvehicles.dispatcher.already_active"));
         var role=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().roles().get("dynamiccontracts:dispatcher");
         if(role==null)return InteractionResult.CONSUME;
         var origin=new io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Origin(boardId,pos,role.profession());
-        var offers=active?java.util.List.<io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.Offer>of():io.github.brooswitminecraft.couriercraft.contracts.ContractOffers.generate(serverPlayer,serverLevel,origin,role);
-        DispatcherMenuAnchor anchor=openingPlayer->openingPlayer.level()==serverLevel&&serverLevel.getBlockEntity(pos)==boardEntity&&openingPlayer.distanceToSqr(Vec3.atCenterOf(pos))<=64;
-        io.github.brooswitminecraft.couriercraft.contracts.ContractsMenu.open(serverPlayer,offers,anchor,role);
+        DispatcherMenuAnchor anchor=openingPlayer->openingPlayer.level()==serverLevel&&openingPlayer.distanceToSqr(Vec3.atCenterOf(pos))<=64&&serverLevel.getBlockEntity(pos)==boardEntity;
+        BoardOpenings.open(serverPlayer,serverLevel,origin,role,anchor);
 
         return InteractionResult.CONSUME;
     }

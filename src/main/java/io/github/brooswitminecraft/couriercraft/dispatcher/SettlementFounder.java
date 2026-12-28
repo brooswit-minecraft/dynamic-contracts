@@ -11,10 +11,15 @@ import net.minecraft.tags.StructureTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.util.stream.Stream;
 
 /**
  * Arrival-side destination founder. When a delivery arrives and no village exists at the
@@ -39,7 +44,12 @@ public final class SettlementFounder {
     public static boolean existingPostOrVillage(ServerLevel level,BlockPos target){
         if(!level.hasChunkAt(target))return false;
         return level.isVillage(target)||level.structureManager().getStructureWithPieceAt(target,StructureTags.VILLAGE).isValid()||
-            level.getPoiManager().find(h->h.value()==DispatcherPoiTypes.DISPATCH_BOARD.get(),level::hasChunkAt,target,32,net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).isPresent();
+            boards(level,target).findAny().isPresent();
+    }
+    /** Dispatch Boards up to 32 blocks away from this column. At any height: a target's own height is only where its job came from. */
+    private static Stream<BlockPos> boards(ServerLevel level,BlockPos target){
+        return level.getPoiManager().getInSquare(h->h.value()==DispatcherPoiTypes.DISPATCH_BOARD.get(),target,32,PoiManager.Occupancy.ANY)
+            .map(PoiRecord::getPos).filter(level::hasChunkAt);
     }
     public static boolean onSupplyArrival(ServerPlayer player,DeliveryContract contract,DeliveryContractStorage storage){
         if(!(player.level() instanceof ServerLevel level))return false;
@@ -63,7 +73,8 @@ public final class SettlementFounder {
         if (!level.hasChunkAt(target)) {
             return false;
         }
-        boolean existingVillage = level.structureManager().getStructureWithPieceAt(target, StructureTags.VILLAGE).isValid();
+        boolean existingVillage = level.structureManager().getStructureWithPieceAt(target, StructureTags.VILLAGE).isValid()
+                || boards(level, target).anyMatch(board -> VillageSitePost.isPost(level, board));
         String key = settlementKey(contract);
 
         SettlementFoundationPlan.Decision decision = SettlementFoundationPlan.decide(existingVillage, storage.hasFoundedSettlement(key));
@@ -141,13 +152,13 @@ public final class SettlementFounder {
     }
 
     /** A block with a top to stand on that the height map doesn't count. A canopy is not ground. */
-    private static boolean isPartialGround(ServerLevel level, BlockPos pos) {
+    static boolean isPartialGround(LevelReader level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return !state.is(BlockTags.LEAVES) && state.getFluidState().isEmpty() && !state.getCollisionShape(level, pos).isEmpty();
     }
 
     /** Air, or a wild plant or thin snow that gives way: nothing that anybody would miss. */
-    private static boolean isClear(ServerLevel level, BlockPos pos) {
+    static boolean isClear(LevelReader level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return state.isAir() || state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty()
                 && (state.canBeReplaced() || state.is(BlockTags.SMALL_FLOWERS) || state.is(BlockTags.TALL_FLOWERS));

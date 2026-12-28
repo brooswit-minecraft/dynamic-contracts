@@ -70,7 +70,22 @@ public final class RingMath {
      * decorrelate even though they differ by only a small integer.
      */
     private static long mixSeed(long seed, int ring) {
-        long z = seed + (long) ring * 0x9E3779B97F4A7C15L;
+        return mix(seed + (long) ring * 0x9E3779B97F4A7C15L);
+    }
+
+    /**
+     * The seed of the order in which everybody at home in one region of a world and dimension prefers their places.
+     * Neither who asks nor a clock goes into it.
+     */
+    public static long orderSeed(long worldSeed, String dimension, RegionCoord home) {
+        long seed = worldSeed;
+        for (long part : new long[] {dimension.hashCode(), home.x(), home.z()}) {
+            seed = mix(seed + 0x9E3779B97F4A7C15L) ^ part;
+        }
+        return mix(seed);
+    }
+
+    private static long mix(long z) {
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
         z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
         return z ^ (z >>> 31);

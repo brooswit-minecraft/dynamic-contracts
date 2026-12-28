@@ -152,4 +152,31 @@ class RingMathTest {
 
         assertEquals(confirmedOnly, found);
     }
+
+    @Test
+    void orderSeed_isTheSameForEverybodyInTheSameRegion() {
+        assertEquals(RingMath.orderSeed(5L, "minecraft:overworld", ORIGIN),
+                RingMath.orderSeed(5L, "minecraft:overworld", new RegionCoord(10, -3)));
+    }
+
+    @Test
+    void orderSeed_changesWithTheWorldTheDimensionAndTheRegion() {
+        Set<Long> seeds = Set.of(
+                RingMath.orderSeed(5L, "minecraft:overworld", ORIGIN),
+                RingMath.orderSeed(6L, "minecraft:overworld", ORIGIN),
+                RingMath.orderSeed(5L, "minecraft:the_nether", ORIGIN),
+                RingMath.orderSeed(5L, "minecraft:overworld", new RegionCoord(11, -3)),
+                RingMath.orderSeed(5L, "minecraft:overworld", new RegionCoord(10, -2)));
+        assertEquals(5, seeds.size());
+    }
+
+    @Test
+    void orderSeed_homesDoNotAllPreferTheSameDirection() {
+        List<RegionCoord> ring = RingMath.regionsInRing(ORIGIN, 1);
+        Set<RegionCoord> first = new HashSet<>();
+        for (int home = 0; home < 200; home++) {
+            first.add(RingMath.shuffleRing(ring, RingMath.orderSeed(5L, "minecraft:overworld", new RegionCoord(home, -3)), 1).getFirst());
+        }
+        assertEquals(new HashSet<>(ring), first);
+    }
 }

@@ -1,11 +1,8 @@
 import unittest
 
-from check_gametest_count import RuntimeEvidenceError, verify_runtime_log
+from check_gametest_count import REQUIRED_TEST_METHODS, RuntimeEvidenceError, verify_runtime_log
 
-NAMED_TESTS_LOG = (
-    "Running test batch 'legacyRegistryNamesStillResolveAfterTheSplit:0' (1 tests)...\n"
-    "Running test batch 'preSplitSavedContractNbtLoadsThroughTheRelocatedStorage:0' (1 tests)...\n"
-)
+NAMED_TESTS_LOG = "".join(f"Running test batch '{name}:0' (1 tests)...\n" for name in REQUIRED_TEST_METHODS)
 
 
 class CheckGameTestCountTest(unittest.TestCase):
