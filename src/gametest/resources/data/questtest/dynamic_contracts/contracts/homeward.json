@@ -1,0 +1,12 @@
+{
+  "title": "Homeward",
+  "description": "Bring a traveller safely to the inn, then come back.",
+  "base_reward": 6, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_escort": 50},
+  "selectors": {"issuer": {"kind": "source"}, "traveller": {"kind": "local_villager"}, "inn": {"kind": "nearby", "min_distance": 30, "max_distance": 60}},
+  "objectives": {
+    "lead": {"action": "escort", "who": "traveller", "target": "inn", "radius": 6, "description": "Bring the traveller to the inn"},
+    "back": {"action": "reach", "target": "issuer", "radius": 8, "after": "lead", "description": "Come back"},
+    "pay": {"action": "reward", "target": "issuer", "after": "back", "description": "Get paid"}
+  }
+}

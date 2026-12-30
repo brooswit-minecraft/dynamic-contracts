@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.couriercraft.dispatcher;
 
+import io.github.brooswitminecraft.couriercraft.map.ContractMarksPayload;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -77,9 +78,11 @@ public final class DeliveryContracts {
                 contract.danger(),
                 DispatcherOfferConfig.DANGER_MIN.get(),
                 DispatcherOfferConfig.DANGER_MAX.get()));
+        ContractMarksPayload.sync(player);
     }
 
     public static void clearHud(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, DeliveryHudPayload.inactive());
+        ContractMarksPayload.sync(player);
     }
 }

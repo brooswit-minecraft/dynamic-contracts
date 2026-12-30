@@ -9,8 +9,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -42,16 +44,41 @@ import java.util.UUID;
 public final class DispatcherGameTests {
     private DispatcherGameTests() {}
 
-    @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession", timeoutTicks = 600)
+    /** By day: villagers walk to a new job at any time but the night, and this one may have strolled off before it noticed the board. See the next test. */
+    @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession", batch = "joblessVillagerNextToDispatchBoardBecomesDispatcher", timeoutTicks = 600)
     public static void joblessVillagerNextToDispatchBoardBecomesDispatcher(GameTestHelper helper) {
+        helper.getLevel().setDayTime(6000);
         helper.setBlock(new BlockPos(2, 2, 2), DispatcherBlocks.DISPATCH_BOARD.get());
         Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(2, 2, 3));
         villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.NONE));
 
         helper.succeedWhen(() -> {
             helper.assertTrue(villager.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(),
-                    "villager next to the dispatch board never took the dispatcher profession");
+                    "villager next to the dispatch board never took the dispatcher profession: " + mind(helper, villager));
         });
+    }
+    /** At night a villager more than two blocks from the board has the job in mind and stays where it is. The game does that, not this mod. In the morning it goes. */
+    @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession", batch = "aVillagerAwayFromTheBoardStartsWorkInTheMorning", timeoutTicks = 1200)
+    public static void aVillagerAwayFromTheBoardStartsWorkInTheMorning(GameTestHelper helper) {
+        helper.getLevel().setDayTime(18000);
+        Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(0, 2, 0));
+        villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.NONE));
+        BlockPos board = new BlockPos(4, 2, 4);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(villager.getBrain().isActive(Activity.REST), "not resting: " + mind(helper, villager))).thenExecute(() -> {
+            villager.moveTo(helper.absolutePos(new BlockPos(0, 2, 0)).getBottomCenter());
+            helper.setBlock(board, DispatcherBlocks.DISPATCH_BOARD.get());
+        }).thenWaitUntil(() -> helper.assertTrue(villager.getBrain().hasMemoryValue(MemoryModuleType.POTENTIAL_JOB_SITE), "the board wasn't noticed: " + mind(helper, villager)))
+                .thenIdle(200).thenExecute(() -> {
+            helper.assertTrue(villager.getVillagerData().getProfession() == VillagerProfession.NONE && !helper.absolutePos(board).closerToCenterThan(villager.position(), 2),
+                    "went to work at night: " + mind(helper, villager));
+            helper.getLevel().setDayTime(30000);
+        }).thenWaitUntil(() -> helper.assertTrue(villager.getVillagerData().getProfession() == DispatcherProfession.DISPATCHER.get(), "not at work by day: " + mind(helper, villager)))
+                .thenSucceed();
+    }
+    private static String mind(GameTestHelper helper, Villager villager) {
+        var brain = villager.getBrain();
+        return "time " + helper.getLevel().getDayTime() % 24000 + ", " + brain.getActiveNonCoreActivity().map(Object::toString).orElse("idle mind") + ", at " + helper.relativeVec(villager.position())
+                + ", new job " + brain.getMemory(MemoryModuleType.POTENTIAL_JOB_SITE) + ", job " + brain.getMemory(MemoryModuleType.JOB_SITE);
     }
 
     @GameTest(templateNamespace = "dynamicvehicles", template = "dispatch_profession")
@@ -112,7 +139,7 @@ public final class DispatcherGameTests {
         BlockPos pos=helper.absolutePos(new BlockPos(2,2,2));player.moveTo(pos.getCenter());
         ChannelAttributes.getOrCreateAdHocChannels(player.connection.getConnection()).add(ResourceLocation.fromNamespaceAndPath("dynamicvehicles","delivery_hud"));
         var defs=io.github.brooswitminecraft.couriercraft.contracts.ContractData.current().contracts();
-        helper.assertTrue(defs.size()==8,"all eight bundled definitions must be loaded");
+        helper.assertTrue(defs.keySet().stream().filter(id->id.startsWith("dynamiccontracts:")).count()==8,"all eight bundled definitions must be loaded");
         var d=defs.get("dynamiccontracts:local_courier");UUID issuer=UUID.randomUUID(),recipient=UUID.randomUUID();
         var source=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),issuer,0,0);
         var dest=new io.github.brooswitminecraft.couriercraft.contracts.ContractInstance.Target(level.dimension().location().toString(),pos.getX(),pos.getY(),pos.getZ(),recipient,0,0);

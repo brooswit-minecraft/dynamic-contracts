@@ -29,6 +29,9 @@ class RuntimeEvidenceError(ValueError):
 REQUIRED_TEST_METHODS = (
     "legacyRegistryNamesStillResolveAfterTheSplit",
     "preSplitSavedContractNbtLoadsThroughTheRelocatedStorage",
+    # A villager by the board becomes a dispatcher by day, and waits for the morning if it stands away from it at night.
+    "joblessVillagerNextToDispatchBoardBecomesDispatcher",
+    "aVillagerAwayFromTheBoardStartsWorkInTheMorning",
     # Jobs to another village: whose place it is, that it never changes, one full delivery, jobs accepted
     # before, and what opening a board costs.
     "aRankLeadsToItsOwnRingAndSkipsOcean",
@@ -39,6 +42,7 @@ REQUIRED_TEST_METHODS = (
     "aPlaceWithoutAVillageIsADestinationToo",
     "aJobToAGeneratedVillageIsDeliveredAndPaidOnce",
     "aJobAcceptedToAnEmptyPlaceBeforeStaysAsItWas",
+    "contractPlacesReachOnlyClientsThatKnowThem",
     "aNewBoardOpensWithoutHoldingUpTheServer",
     "anOpeningEndsWithThePlayerWhoWaitsForIt",
     "openingABoardAgainExaminesNothing",
@@ -52,6 +56,26 @@ REQUIRED_TEST_METHODS = (
     # The post at a site without a village: which sites get one and that it stays the only one, and a job to it.
     "everyEmptySiteOnNewLandGetsOnePost",
     "aJobToAnEmptySiteIsDeliveredToTheVillagerThere",
+    # Quests have a save file of their own, so an older version keeps its jobs and scores; no unreadable save is written over.
+    "anOlderVersionKeepsItsJobsAndScoresBesideQuests",
+    "aSaveNobodyCanReadIsKeptBeforeAnythingIsWritten",
+    # Quests of named objectives: a choice, any order with extras, a missed time, and a group inside a way.
+    "aChoiceOfWayIsPaidOnceForTheWayTaken",
+    "objectivesInAnyOrderSurviveASave",
+    "aMissedTimeOpensTheOtherWayAndThenFails",
+    "fightingAndPayingBothEndAToll",
+    # Several groups in one quest, and nothing left behind by a contract that is over.
+    "twoGroupsAreMetAndProvedInAnyOrder",
+    "whatAContractBroughtGoesWhenItEnds",
+    "aMonsterKeepsWhatIsntTheContracts",
+    "sleepingMonstersKeepWhatIsntTheContracts",
+    # Escorts: a real walk, the same villager from elsewhere, every kind of death, and land that is not loaded.
+    "aVillagerIsWalkedToTheInnAndPaidOnce",
+    "aVillagerFromElsewhereIsMetAndBroughtHome",
+    "everyDeathOfTheVillagerFailsTheContract",
+    "onlyARealLossFailsTheContract",
+    "bothArriveOnTheRightFloor",
+    "sleepingLandIsNoDeathAndAMissingVillagerIsNoFault",
 )
 
 

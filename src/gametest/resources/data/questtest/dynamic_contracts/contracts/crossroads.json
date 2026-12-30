@@ -1,0 +1,14 @@
+{
+  "title": "Crossroads",
+  "description": "Take a parcel over the hill or along the river, whichever you like.",
+  "base_reward": 4, "reward_per_block": 0.1, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_100_blocks": 100, "per_checkpoint": 20},
+  "selectors": {"issuer": {"kind": "source"}, "hill": {"kind": "nearby", "min_distance": 40, "max_distance": 60}, "river": {"kind": "nearby", "min_distance": 80, "max_distance": 100}, "friend": {"kind": "local_villager"}},
+  "objectives": {
+    "collect": {"action": "take_parcel", "target": "issuer", "radius": 8, "description": "Collect the parcel"},
+    "hill": {"action": "checkpoint", "target": "hill", "radius": 8, "after": "collect", "choice": "way", "description": "Go over the hill"},
+    "river": {"action": "checkpoint", "target": "river", "radius": 8, "after": "collect", "choice": "way", "description": "Go along the river"},
+    "deliver": {"action": "give_parcel", "target": "friend", "radius": 8, "after": {"any": ["hill", "river"]}, "of": "collect", "description": "Hand over the parcel"},
+    "pay": {"action": "reward", "target": "issuer", "after": "deliver", "description": "Get paid"}
+  }
+}

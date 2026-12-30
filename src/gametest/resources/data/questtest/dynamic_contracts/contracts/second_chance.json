@@ -1,0 +1,13 @@
+{
+  "title": "Second chance",
+  "description": "Be quick. If you are not, there is one other way, and then none.",
+  "base_reward": 6, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_checkpoint": 20},
+  "selectors": {"issuer": {"kind": "source"}, "gate": {"kind": "nearby", "min_distance": 30, "max_distance": 60}, "tunnel": {"kind": "nearby", "min_distance": 30, "max_distance": 60}},
+  "objectives": {
+    "gate": {"action": "checkpoint", "target": "gate", "radius": 8, "limit_ticks": 1200, "description": "Reach the gate before it closes"},
+    "tunnel": {"action": "checkpoint", "target": "tunnel", "radius": 8, "after": {"failed": "gate"}, "limit_ticks": 1200, "description": "Reach the tunnel before it floods"},
+    "locked_out": {"action": "fail", "target": "issuer", "after": {"failed": "tunnel"}, "description": "Both ways in are shut."},
+    "pay": {"action": "reward", "target": "issuer", "after": {"any": ["gate", "tunnel"]}, "description": "Get paid"}
+  }
+}

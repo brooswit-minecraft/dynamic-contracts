@@ -43,6 +43,8 @@ public final class ContractTickHandler {
         }
         DeliveryContractStorage storage = DeliveryContractStorage.of(server);
         long now = server.overworld().getGameTime();
+        // Also for players who are away: somebody else may be near the villager they look after.
+        io.github.brooswitminecraft.couriercraft.contracts.Escorts.sweep(server, now);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             io.github.brooswitminecraft.couriercraft.contracts.ContractService.tick(player,now);
             BlockPos pos = player.blockPosition();
@@ -63,6 +65,7 @@ public final class ContractTickHandler {
                 }
             }
         }
+        io.github.brooswitminecraft.couriercraft.contracts.Leftovers.sweep(server);
         // MINECRAFT-130 AC4: resolves every tracked ambush mob against the cleanup predicate once per
         // sweep, not per player - bounded by the (small) number of outstanding encounters, not by player count.
         PillagerAmbushHandler.sweep(server, storage, now);

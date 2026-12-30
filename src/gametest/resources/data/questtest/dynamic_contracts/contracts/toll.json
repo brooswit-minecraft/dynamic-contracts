@@ -1,0 +1,14 @@
+{
+  "title": "Toll road",
+  "description": "Fight the robbers or pay them off, then come back.",
+  "base_reward": 8, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_item": 1, "per_kill": 30},
+  "selectors": {"issuer": {"kind": "source"}, "road": {"kind": "nearby", "min_distance": 30, "max_distance": 60}},
+  "objectives": {
+    "fight": {"action": "spawn_encounter", "target": "road", "entity": "minecraft:zombie", "count": 2, "radius": 12, "choice": "toll", "description": "Go near the robbers to fight them"},
+    "win": {"action": "defeat_group", "target": "road", "after": "fight", "description": "Defeat the robbers"},
+    "buy_off": {"action": "resource_turn_in", "target": "issuer", "item": "minecraft:iron_ingot", "count": 4, "radius": 8, "choice": "toll", "description": "Bring 4 iron ingots for the toll"},
+    "home": {"action": "reach", "target": "issuer", "radius": 8, "after": {"any": ["win", "buy_off"]}, "description": "Come back"},
+    "pay": {"action": "reward", "target": "issuer", "after": "home", "description": "Get paid"}
+  }
+}

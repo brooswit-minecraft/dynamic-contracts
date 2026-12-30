@@ -1,0 +1,14 @@
+{
+  "title": "The pilgrim",
+  "description": "Meet somebody in another village and bring them here, over the bridge or through the ford.",
+  "base_reward": 6, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_checkpoint": 20, "per_escort": 50},
+  "selectors": {"issuer": {"kind": "source"}, "pilgrim": {"kind": "neighbor_village"}, "bridge": {"kind": "nearby", "min_distance": 10, "max_distance": 30}, "ford": {"kind": "nearby", "min_distance": 10, "max_distance": 30}},
+  "keep_alive": ["pilgrim"],
+  "objectives": {
+    "bridge": {"action": "escort", "who": "pilgrim", "target": "bridge", "radius": 6, "choice": "way", "description": "Bring the pilgrim over the bridge"},
+    "ford": {"action": "escort", "who": "pilgrim", "target": "ford", "radius": 6, "choice": "way", "description": "Bring the pilgrim through the ford"},
+    "home": {"action": "escort", "who": "pilgrim", "target": "issuer", "radius": 6, "after": {"any": ["bridge", "ford"]}, "description": "Bring the pilgrim here"},
+    "pay": {"action": "reward", "target": "issuer", "after": "home", "description": "Get paid"}
+  }
+}

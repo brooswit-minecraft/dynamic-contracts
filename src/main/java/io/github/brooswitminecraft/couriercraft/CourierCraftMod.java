@@ -32,6 +32,7 @@ import io.github.brooswitminecraft.couriercraft.dispatcher.LegacyConfigMigration
 import io.github.brooswitminecraft.couriercraft.dispatcher.PillagerAmbushHandler;
 import io.github.brooswitminecraft.couriercraft.dispatcher.VillagePlacementService;
 import io.github.brooswitminecraft.couriercraft.dispatcher.VillageSitePost;
+import io.github.brooswitminecraft.couriercraft.map.ContractMarksPayload;
 
 /**
  * Entry point for Courier Craft: the Dispatcher villager and its delivery-contract gameplay,
@@ -83,6 +84,12 @@ public class CourierCraftMod {
         NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractData::register);
         NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractService::onDrops);
         NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.ContractService::onConversion);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.Leftovers::onJoin);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, true, io.github.brooswitminecraft.couriercraft.contracts.Escorts::onDeath);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.Escorts::onConverted);
+        NeoForge.EVENT_BUS.addListener(io.github.brooswitminecraft.couriercraft.contracts.Escorts::onServerTick);
+        // Before anything is arrived at or paid in the same tick.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH, io.github.brooswitminecraft.couriercraft.contracts.Escorts::onTickEnd);
         NeoForge.EVENT_BUS.addListener(DispatcherInteractionHandler::onEntityInteract);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onServerTick);
         NeoForge.EVENT_BUS.addListener(ContractTickHandler::onPlayerLoggedIn);
@@ -113,6 +120,8 @@ public class CourierCraftMod {
         var registrar = event.registrar("4");
         registrar.playToServer(DispatcherOfferAcceptPayload.TYPE, DispatcherOfferAcceptPayload.STREAM_CODEC, DispatcherOfferAcceptPayload::handle);
         registrar.playToClient(DeliveryHudPayload.TYPE, DeliveryHudPayload.STREAM_CODEC, DeliveryHudPayload::handle);
+        // Optional, so either side may still be without it.
+        event.registrar("1").optional().playToClient(ContractMarksPayload.TYPE, ContractMarksPayload.STREAM_CODEC, ContractMarksPayload::handle);
     }
 
     @EventBusSubscriber(modid = MODID, value = Dist.CLIENT)

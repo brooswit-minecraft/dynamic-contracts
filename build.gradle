@@ -25,7 +25,15 @@ sourceSets.main.resources {
 // dimension with ordinary terrain and biomes, which the village tests need.
 sourceSets { gametest {} }
 
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    // The author's own Maven, for nothing but Xaero's Minimap.
+    maven {
+        name = 'Xaero'
+        url = 'https://chocolateminecraft.com/maven'
+        content { includeGroup 'xaero.minimap' }
+    }
+}
 
 base {
     archivesName = mod_id
@@ -96,6 +104,9 @@ neoForge {
 }
 
 dependencies {
+    // To compile against only: never in the jar, never needed to run (see map/XaeroMarkMap).
+    compileOnly("xaero.minimap:xaerominimap-neoforge-${minecraft_version}:${xaero_minimap_version}") { transitive = false }
+
     testImplementation "com.google.code.gson:gson:2.10.1"
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"

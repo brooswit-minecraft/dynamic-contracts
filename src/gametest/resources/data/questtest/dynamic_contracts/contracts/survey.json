@@ -1,0 +1,15 @@
+{
+  "title": "Survey",
+  "description": "Look at three places in any order. Bread for the issuer is welcome.",
+  "base_reward": 6, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_item": 5, "per_checkpoint": 20},
+  "selectors": {"issuer": {"kind": "source"}, "north": {"kind": "nearby", "min_distance": 30, "max_distance": 60}, "east": {"kind": "nearby", "min_distance": 30, "max_distance": 60}, "south": {"kind": "nearby", "min_distance": 30, "max_distance": 60}},
+  "objectives": {
+    "north": {"action": "checkpoint", "target": "north", "radius": 8, "description": "Look at the north place"},
+    "east": {"action": "checkpoint", "target": "east", "radius": 8, "description": "Look at the east place"},
+    "south": {"action": "checkpoint", "target": "south", "radius": 8, "description": "Look at the south place"},
+    "bread": {"action": "resource_turn_in", "target": "issuer", "item": "minecraft:bread", "count": 3, "radius": 8, "description": "Bring some bread, if you like"},
+    "report": {"action": "reach", "target": "issuer", "radius": 8, "after": ["north", "east", "south"], "description": "Report back"},
+    "pay": {"action": "reward", "target": "issuer", "after": "report", "description": "Get paid"}
+  }
+}

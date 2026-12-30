@@ -1,0 +1,16 @@
+{
+  "title": "Two camps",
+  "description": "Clear the camp on the hill. The one in the woods is worth a look too.",
+  "base_reward": 6, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_item": 0, "per_kill": 30},
+  "selectors": {"issuer": {"kind": "source"}, "hill": {"kind": "nearby", "min_distance": 30, "max_distance": 60}, "woods": {"kind": "nearby", "min_distance": 70, "max_distance": 100}},
+  "objectives": {
+    "hill_camp": {"action": "spawn_encounter", "target": "hill", "entity": "minecraft:zombie", "count": 2, "radius": 8, "description": "Find the camp on the hill"},
+    "woods_camp": {"action": "spawn_encounter", "target": "woods", "entity": "minecraft:husk", "count": 1, "radius": 8, "description": "Find the camp in the woods"},
+    "clear_hill": {"action": "defeat_group", "target": "hill", "after": "hill_camp", "of": "hill_camp", "limit_ticks": 6000, "description": "Defeat the camp on the hill"},
+    "clear_woods": {"action": "defeat_group", "target": "woods", "after": "woods_camp", "of": "woods_camp", "description": "Defeat the camp in the woods"},
+    "woods_proof": {"action": "return_proof", "target": "issuer", "radius": 8, "after": "clear_woods", "of": "woods_camp", "description": "Bring the proof from the woods"},
+    "hill_proof": {"action": "return_proof", "target": "issuer", "radius": 8, "after": "clear_hill", "of": "hill_camp", "description": "Bring the proof from the hill"},
+    "pay": {"action": "reward", "target": "issuer", "after": "hill_proof", "description": "Get paid"}
+  }
+}

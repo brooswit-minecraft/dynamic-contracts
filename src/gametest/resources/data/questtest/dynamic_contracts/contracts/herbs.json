@@ -1,0 +1,13 @@
+{
+  "title": "Herbs for the healer",
+  "description": "Fetch herbs while the healer is still alive. The healer stays where they are.",
+  "base_reward": 5, "deadline_ticks": 24000,
+  "scoring": {"base": 100, "per_checkpoint": 20},
+  "selectors": {"issuer": {"kind": "source"}, "healer": {"kind": "local_villager"}, "woods": {"kind": "nearby", "min_distance": 30, "max_distance": 60}},
+  "keep_alive": ["healer"],
+  "objectives": {
+    "herbs": {"action": "checkpoint", "target": "woods", "radius": 8, "description": "Fetch the herbs"},
+    "back": {"action": "reach", "target": "issuer", "radius": 8, "after": "herbs", "description": "Come back"},
+    "pay": {"action": "reward", "target": "issuer", "after": "back", "description": "Get paid"}
+  }
+}
